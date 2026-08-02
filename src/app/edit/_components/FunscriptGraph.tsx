@@ -353,6 +353,8 @@ export const FunscriptGraph = ({
     return continuous && withinBounds
   }, [edit.selectedIndices, edit.effectiveActions.length])
 
+  const canReduceFrequencyHalfPreservingBottom = canReduceFrequencyHalf
+
   const canReduceFrequencyThird = useMemo(() => {
     const indices = [...edit.selectedIndices].sort((a, b) => a - b)
     if (indices.length < 4) return false
@@ -382,6 +384,11 @@ export const FunscriptGraph = ({
     if (!canReduceFrequencyHalf) return
     edit.reduceFrequencySelectedRange(2)
   }, [canReduceFrequencyHalf, edit])
+
+  const handleReduceFrequencyHalfPreservingBottom = useCallback(() => {
+    if (!canReduceFrequencyHalfPreservingBottom) return
+    edit.reduceFrequencyHalfPreservingBottomSelectedRange()
+  }, [canReduceFrequencyHalfPreservingBottom, edit])
 
   const handleReduceFrequencyThird = useCallback(() => {
     if (!canReduceFrequencyThird) return
@@ -1281,7 +1288,7 @@ export const FunscriptGraph = ({
           disabled={!canSimplifyAlternating}
           className="px-4 py-2 rounded bg-primary-variant text-primary-content disabled:bg-gray-200 disabled:text-gray-500 disabled:cursor-not-allowed"
         >
-          上限交互に単純化
+          上下交互に単純化
         </button>
         <button
           type="button"
@@ -1290,6 +1297,14 @@ export const FunscriptGraph = ({
           className="px-4 py-2 rounded bg-primary-variant text-primary-content disabled:bg-gray-200 disabled:text-gray-500 disabled:cursor-not-allowed"
         >
           1/2に間引く
+        </button>
+        <button
+          type="button"
+          onClick={handleReduceFrequencyHalfPreservingBottom}
+          disabled={!canReduceFrequencyHalfPreservingBottom}
+          className="px-4 py-2 rounded bg-primary-variant text-primary-content disabled:bg-gray-200 disabled:text-gray-500 disabled:cursor-not-allowed"
+        >
+          bottom維持で1/2に間引く
         </button>
         <button
           type="button"

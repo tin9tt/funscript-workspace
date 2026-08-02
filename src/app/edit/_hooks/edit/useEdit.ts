@@ -144,6 +144,28 @@ export const useEdit = ({ canvasRef, viewportTimeRange }: UseEditParams) => {
     [select.selectedIndices, actionsHook.reduceFrequency, select.clearSelected],
   )
 
+  const reduceFrequencyHalfPreservingBottomSelectedRange = useCallback(() => {
+    const indices = [...select.selectedIndices].sort((a, b) => a - b)
+    if (indices.length < 3) return false
+
+    const isContinuous = indices.every(
+      (index, i) => i === 0 || index === indices[i - 1] + 1,
+    )
+
+    if (!isContinuous) return false
+
+    const startIndex = indices[0]
+    const endIndex = indices[indices.length - 1]
+
+    actionsHook.reduceFrequencyHalfPreservingBottom(startIndex, endIndex)
+    select.clearSelected()
+    return true
+  }, [
+    select.selectedIndices,
+    actionsHook.reduceFrequencyHalfPreservingBottom,
+    select.clearSelected,
+  ])
+
   // localStorage からデータを読み込む
   useEffect(() => {
     if (!playback.file) return
@@ -186,6 +208,7 @@ export const useEdit = ({ canvasRef, viewportTimeRange }: UseEditParams) => {
     equalizeSelectedRange,
     simplifyAlternatingSelectedRange,
     reduceFrequencySelectedRange,
+    reduceFrequencyHalfPreservingBottomSelectedRange,
     // Playback
     ...playback,
     // GUI Edit

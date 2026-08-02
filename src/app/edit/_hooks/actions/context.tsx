@@ -30,6 +30,10 @@ export type ActionsAction =
       payload: { startIndex: number; endIndex: number; factor: number }
     }
   | {
+      kind: 'reduce-frequency-half-preserving-bottom'
+      payload: { startIndex: number; endIndex: number }
+    }
+  | {
       kind: 'update-selected'
       payload: {
         indices: number[]
@@ -90,6 +94,62 @@ const equalizeIntervalsInRange = (
   return newActions
 }
 
+const simplifyAlternatingInRange = (
+  actions: FunscriptAction[],
+  startIndex: number,
+  endIndex: number,
+): FunscriptAction[] | null => {
+  if (startIndex < 0 || endIndex >= actions.length || startIndex >= endIndex) {
+    return null
+  }
+
+  const selectedActions = actions
+    .slice(startIndex, endIndex + 1)
+    .map((action, offset) => ({ index: startIndex + offset, action }))
+
+  if (selectedActions.length < 3) return null
+
+  const keepIndices = new Set<number>()
+  keepIndices.add(selectedActions[0].index)
+
+  let prev = selectedActions[0]
+  let prevDir = 0
+
+  for (let i = 1; i < selectedActions.length; i += 1) {
+    const current = selectedActions[i]
+    const delta = current.action.pos - prev.action.pos
+    const dir = Math.sign(delta)
+
+    if (dir === 0) {
+      prev = current
+      continue
+    }
+
+    if (prevDir === 0) {
+      prevDir = dir
+      prev = current
+      continue
+    }
+
+    if (dir !== prevDir) {
+      keepIndices.add(prev.index)
+      prevDir = dir
+    }
+
+    prev = current
+  }
+
+  keepIndices.add(selectedActions[selectedActions.length - 1].index)
+
+  if (selectedActions.every(({ index }) => keepIndices.has(index))) {
+    return actions
+  }
+
+  return actions.filter((_, index) => {
+    return index < startIndex || index > endIndex || keepIndices.has(index)
+  })
+}
+
 /**
  * 選択範囲内のアクションを指定した頻度比率で間引く。
  * 交互パターン（A-B-A-B...）を維持しながら newCount 個に圧縮し、
@@ -135,6 +195,109 @@ const reduceFrequencyInRange = (
     ...actions.slice(0, startIndex),
     ...replacement,
     ...actions.slice(endIndex + 1),
+  ]
+}
+
+const findBottomParity = (actions: FunscriptAction[]): number => {
+  if (actions.length < 2) return 0
+  return actions[0].pos <= actions[1].pos ? 0 : 1
+}
+
+const assertStrictlyIncreasing = (actions: FunscriptAction[]): boolean =>
+  actions.every((action, i) => i === 0 || actions[i - 1].at < action.at)
+
+const findEndIndexAtOrBefore = (
+  actions: FunscriptAction[],
+  startIndex: number,
+  endAt: number,
+): number => {
+  let endIndex = startIndex - 1
+  for (let i = startIndex; i < actions.length; i += 1) {
+    if (actions[i].at > endAt) break
+    endIndex = i
+  }
+  return endIndex
+}
+
+const reduceFrequencyHalfPreservingBottomInRange = (
+  actions: FunscriptAction[],
+  startIndex: number,
+  endIndex: number,
+): FunscriptAction[] | null => {
+  const simplifiedActions = simplifyAlternatingInRange(
+    actions,
+    startIndex,
+    endIndex,
+  )
+  if (!simplifiedActions) return null
+
+  const simplifiedEndIndex = findEndIndexAtOrBefore(
+    simplifiedActions,
+    startIndex,
+    actions[endIndex].at,
+  )
+
+  if (simplifiedEndIndex <= startIndex) return null
+
+  const selectedActions = simplifiedActions.slice(
+    startIndex,
+    simplifiedEndIndex + 1,
+  )
+  const n = selectedActions.length
+  const newCount = Math.floor((n - 1) / 2) + 1
+  if (newCount < 2) return null
+
+  const firstPos = selectedActions[0].pos
+  const secondPos = selectedActions[1].pos
+  const bottomParity = findBottomParity(selectedActions)
+  const originalBottoms = selectedActions.filter(
+    (_, index) => index % 2 === bottomParity,
+  )
+
+  const replacement: FunscriptAction[] = Array.from(
+    { length: newCount },
+    (_, i) => {
+      const pos = i % 2 === 0 ? firstPos : secondPos
+      if (i % 2 === bottomParity) {
+        const bottomOrdinal = Math.floor((i - bottomParity) / 2)
+        const sourceIndex = Math.min(
+          bottomOrdinal * 2,
+          originalBottoms.length - 1,
+        )
+        return { at: originalBottoms[sourceIndex].at, pos }
+      }
+
+      if (i === 0) return { at: selectedActions[0].at, pos }
+      if (i === newCount - 1) {
+        return { at: selectedActions[selectedActions.length - 1].at, pos }
+      }
+
+      const prevBottomSlot = i - 1
+      const nextBottomSlot = i + 1
+      const prevBottomOrdinal = Math.floor((prevBottomSlot - bottomParity) / 2)
+      const nextBottomOrdinal = Math.floor((nextBottomSlot - bottomParity) / 2)
+      const prevBottom =
+        originalBottoms[
+          Math.min(prevBottomOrdinal * 2, originalBottoms.length - 1)
+        ]
+      const nextBottom =
+        originalBottoms[
+          Math.min(nextBottomOrdinal * 2, originalBottoms.length - 1)
+        ]
+
+      return {
+        at: Math.round((prevBottom.at + nextBottom.at) / 2),
+        pos,
+      }
+    },
+  )
+
+  if (!assertStrictlyIncreasing(replacement)) return null
+
+  return [
+    ...simplifiedActions.slice(0, startIndex),
+    ...replacement,
+    ...simplifiedActions.slice(simplifiedEndIndex + 1),
   ]
 }
 
@@ -233,6 +396,18 @@ const actionsReducer = (
         action.payload.startIndex,
         action.payload.endIndex,
         action.payload.factor,
+      )
+
+      if (!newActions) return state
+
+      return saveToHistory(state, newActions)
+    }
+
+    case 'reduce-frequency-half-preserving-bottom': {
+      const newActions = reduceFrequencyHalfPreservingBottomInRange(
+        state.actions,
+        action.payload.startIndex,
+        action.payload.endIndex,
       )
 
       if (!newActions) return state
