@@ -34,6 +34,10 @@ export type ActionsAction =
       payload: { startIndex: number; endIndex: number }
     }
   | {
+      kind: 'reduce-frequency-third-preserving-timing'
+      payload: { startIndex: number; endIndex: number }
+    }
+  | {
       kind: 'update-selected'
       payload: {
         indices: number[]
@@ -301,6 +305,52 @@ const reduceFrequencyHalfPreservingBottomInRange = (
   ]
 }
 
+const reduceFrequencyPreservingTimingInRange = (
+  actions: FunscriptAction[],
+  startIndex: number,
+  endIndex: number,
+  factor: number,
+): FunscriptAction[] | null => {
+  if (factor < 2) return null
+
+  const simplifiedActions = simplifyAlternatingInRange(
+    actions,
+    startIndex,
+    endIndex,
+  )
+  if (!simplifiedActions) return null
+
+  const simplifiedEndIndex = findEndIndexAtOrBefore(
+    simplifiedActions,
+    startIndex,
+    actions[endIndex].at,
+  )
+
+  if (simplifiedEndIndex <= startIndex) return null
+
+  const selectedActions = simplifiedActions.slice(
+    startIndex,
+    simplifiedEndIndex + 1,
+  )
+  const newCount = Math.floor((selectedActions.length - 1) / factor) + 1
+  if (newCount < 2) return null
+
+  const replacement: FunscriptAction[] = []
+  for (let i = 0; i < newCount; i += 1) {
+    const sourceAction = selectedActions[i * factor]
+    if (!sourceAction) return null
+    replacement.push(sourceAction)
+  }
+
+  if (!assertStrictlyIncreasing(replacement)) return null
+
+  return [
+    ...simplifiedActions.slice(0, startIndex),
+    ...replacement,
+    ...simplifiedActions.slice(simplifiedEndIndex + 1),
+  ]
+}
+
 const actionsReducer = (
   state: ActionsState,
   action: ActionsAction,
@@ -408,6 +458,19 @@ const actionsReducer = (
         state.actions,
         action.payload.startIndex,
         action.payload.endIndex,
+      )
+
+      if (!newActions) return state
+
+      return saveToHistory(state, newActions)
+    }
+
+    case 'reduce-frequency-third-preserving-timing': {
+      const newActions = reduceFrequencyPreservingTimingInRange(
+        state.actions,
+        action.payload.startIndex,
+        action.payload.endIndex,
+        3,
       )
 
       if (!newActions) return state

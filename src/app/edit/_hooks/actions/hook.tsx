@@ -102,6 +102,16 @@ export const useActions = (
     [dispatch],
   )
 
+  const reduceFrequencyThirdPreservingTiming = useCallback(
+    (startIndex: number, endIndex: number) => {
+      dispatch({
+        kind: 'reduce-frequency-third-preserving-timing',
+        payload: { startIndex, endIndex },
+      })
+    },
+    [dispatch],
+  )
+
   // Persist actions to storage when they change
   useEffect(() => {
     if (_savePersistent && file && state.actions.length > 0) {
@@ -125,5 +135,6 @@ export const useActions = (
     equalizeIntervals,
     reduceFrequency,
     reduceFrequencyHalfPreservingBottom,
+    reduceFrequencyThirdPreservingTiming,
   }
 }

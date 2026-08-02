@@ -370,6 +370,8 @@ export const FunscriptGraph = ({
     return continuous && withinBounds
   }, [edit.selectedIndices, edit.effectiveActions.length])
 
+  const canReduceFrequencyThirdPreservingTiming = canReduceFrequencyThird
+
   const handleEqualize = useCallback(() => {
     if (!canEqualize) return
     edit.equalizeSelectedRange()
@@ -394,6 +396,11 @@ export const FunscriptGraph = ({
     if (!canReduceFrequencyThird) return
     edit.reduceFrequencySelectedRange(3)
   }, [canReduceFrequencyThird, edit])
+
+  const handleReduceFrequencyThirdPreservingTiming = useCallback(() => {
+    if (!canReduceFrequencyThirdPreservingTiming) return
+    edit.reduceFrequencyThirdPreservingTimingSelectedRange()
+  }, [canReduceFrequencyThirdPreservingTiming, edit])
 
   const handleWheel = useCallback(
     (e: React.WheelEvent<HTMLCanvasElement>) => {
@@ -1313,6 +1320,14 @@ export const FunscriptGraph = ({
           className="px-4 py-2 rounded bg-primary-variant text-primary-content disabled:bg-gray-200 disabled:text-gray-500 disabled:cursor-not-allowed"
         >
           1/3に間引く
+        </button>
+        <button
+          type="button"
+          onClick={handleReduceFrequencyThirdPreservingTiming}
+          disabled={!canReduceFrequencyThirdPreservingTiming}
+          className="px-4 py-2 rounded bg-primary-variant text-primary-content disabled:bg-gray-200 disabled:text-gray-500 disabled:cursor-not-allowed"
+        >
+          タイミング維持で1/3に間引く
         </button>
       </div>
     </div>
