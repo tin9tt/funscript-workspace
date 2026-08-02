@@ -26,6 +26,10 @@ export type ActionsAction =
       payload: { startIndex: number; endIndex: number }
     }
   | {
+      kind: 'equalize-range-preserving-bottom'
+      payload: { startIndex: number; endIndex: number }
+    }
+  | {
       kind: 'reduce-frequency'
       payload: { startIndex: number; endIndex: number; factor: number }
     }
@@ -351,6 +355,60 @@ const reduceFrequencyPreservingTimingInRange = (
   ]
 }
 
+const equalizeIntervalsPreservingBottomInRange = (
+  actions: FunscriptAction[],
+  startIndex: number,
+  endIndex: number,
+): FunscriptAction[] | null => {
+  const simplifiedActions = simplifyAlternatingInRange(
+    actions,
+    startIndex,
+    endIndex,
+  )
+  if (!simplifiedActions) return null
+
+  const simplifiedEndIndex = findEndIndexAtOrBefore(
+    simplifiedActions,
+    startIndex,
+    actions[endIndex].at,
+  )
+
+  if (simplifiedEndIndex <= startIndex) return null
+
+  const selectedActions = simplifiedActions.slice(
+    startIndex,
+    simplifiedEndIndex + 1,
+  )
+  const bottomParity = findBottomParity(selectedActions)
+  const replacement = selectedActions.map((action, index) => {
+    if (index % 2 === bottomParity) return action
+
+    const prevBottom = selectedActions[index - 1]
+    const nextBottom = selectedActions[index + 1]
+    if (
+      !prevBottom ||
+      !nextBottom ||
+      (index - 1) % 2 !== bottomParity ||
+      (index + 1) % 2 !== bottomParity
+    ) {
+      return action
+    }
+
+    return {
+      ...action,
+      at: Math.round((prevBottom.at + nextBottom.at) / 2),
+    }
+  })
+
+  if (!assertStrictlyIncreasing(replacement)) return null
+
+  return [
+    ...simplifiedActions.slice(0, startIndex),
+    ...replacement,
+    ...simplifiedActions.slice(simplifiedEndIndex + 1),
+  ]
+}
+
 const actionsReducer = (
   state: ActionsState,
   action: ActionsAction,
@@ -437,6 +495,18 @@ const actionsReducer = (
       if (!newActions) return state
 
       newActions.sort((a, b) => a.at - b.at)
+      return saveToHistory(state, newActions)
+    }
+
+    case 'equalize-range-preserving-bottom': {
+      const newActions = equalizeIntervalsPreservingBottomInRange(
+        state.actions,
+        action.payload.startIndex,
+        action.payload.endIndex,
+      )
+
+      if (!newActions) return state
+
       return saveToHistory(state, newActions)
     }
 

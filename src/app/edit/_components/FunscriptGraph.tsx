@@ -353,6 +353,8 @@ export const FunscriptGraph = ({
     return continuous && withinBounds
   }, [edit.selectedIndices, edit.effectiveActions.length])
 
+  const canEqualizePreservingBottom = canReduceFrequencyHalf
+
   const canReduceFrequencyHalfPreservingBottom = canReduceFrequencyHalf
 
   const canReduceFrequencyThird = useMemo(() => {
@@ -376,6 +378,11 @@ export const FunscriptGraph = ({
     if (!canEqualize) return
     edit.equalizeSelectedRange()
   }, [canEqualize, edit])
+
+  const handleEqualizePreservingBottom = useCallback(() => {
+    if (!canEqualizePreservingBottom) return
+    edit.equalizePreservingBottomSelectedRange()
+  }, [canEqualizePreservingBottom, edit])
 
   const handleSimplifyAlternating = useCallback(() => {
     if (!canSimplifyAlternating) return
@@ -1288,6 +1295,14 @@ export const FunscriptGraph = ({
           className="px-4 py-2 rounded bg-primary-variant text-primary-content disabled:bg-gray-200 disabled:text-gray-500 disabled:cursor-not-allowed"
         >
           等間隔にする
+        </button>
+        <button
+          type="button"
+          onClick={handleEqualizePreservingBottom}
+          disabled={!canEqualizePreservingBottom}
+          className="px-4 py-2 rounded bg-primary-variant text-primary-content disabled:bg-gray-200 disabled:text-gray-500 disabled:cursor-not-allowed"
+        >
+          bottom維持で等間隔にする
         </button>
         <button
           type="button"

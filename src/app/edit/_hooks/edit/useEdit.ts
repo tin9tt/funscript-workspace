@@ -57,6 +57,28 @@ export const useEdit = ({ canvasRef, viewportTimeRange }: UseEditParams) => {
     return true
   }, [select.selectedIndices, actionsHook.equalizeIntervals])
 
+  const equalizePreservingBottomSelectedRange = useCallback(() => {
+    const indices = [...select.selectedIndices].sort((a, b) => a - b)
+    if (indices.length < 3) return false
+
+    const isContinuous = indices.every(
+      (index, i) => i === 0 || index === indices[i - 1] + 1,
+    )
+
+    if (!isContinuous) return false
+
+    const startIndex = indices[0]
+    const endIndex = indices[indices.length - 1]
+
+    actionsHook.equalizeIntervalsPreservingBottom(startIndex, endIndex)
+    select.clearSelected()
+    return true
+  }, [
+    select.selectedIndices,
+    actionsHook.equalizeIntervalsPreservingBottom,
+    select.clearSelected,
+  ])
+
   const simplifyAlternatingSelectedRange = useCallback(() => {
     const indices = [...select.selectedIndices].sort((a, b) => a - b)
     if (indices.length < 2) return false
@@ -228,6 +250,7 @@ export const useEdit = ({ canvasRef, viewportTimeRange }: UseEditParams) => {
     // Actions
     ...actionsHook,
     equalizeSelectedRange,
+    equalizePreservingBottomSelectedRange,
     simplifyAlternatingSelectedRange,
     reduceFrequencySelectedRange,
     reduceFrequencyHalfPreservingBottomSelectedRange,
