@@ -30,6 +30,10 @@ export type ActionsAction =
       payload: { startIndex: number; endIndex: number }
     }
   | {
+      kind: 'equalize-range-preserving-top'
+      payload: { startIndex: number; endIndex: number }
+    }
+  | {
       kind: 'reduce-frequency'
       payload: { startIndex: number; endIndex: number; factor: number }
     }
@@ -375,10 +379,11 @@ const reduceFrequencyPreservingTimingInRange = (
   ]
 }
 
-const equalizeIntervalsPreservingBottomInRange = (
+const equalizeIntervalsPreservingExtremeInRange = (
   actions: FunscriptAction[],
   startIndex: number,
   endIndex: number,
+  extreme: PreservedExtreme,
 ): FunscriptAction[] | null => {
   const simplifiedActions = simplifyAlternatingInRange(
     actions,
@@ -399,24 +404,24 @@ const equalizeIntervalsPreservingBottomInRange = (
     startIndex,
     simplifiedEndIndex + 1,
   )
-  const bottomParity = findExtremeParity(selectedActions, 'bottom')
+  const extremeParity = findExtremeParity(selectedActions, extreme)
   const replacement = selectedActions.map((action, index) => {
-    if (index % 2 === bottomParity) return action
+    if (index % 2 === extremeParity) return action
 
-    const prevBottom = selectedActions[index - 1]
-    const nextBottom = selectedActions[index + 1]
+    const prevExtreme = selectedActions[index - 1]
+    const nextExtreme = selectedActions[index + 1]
     if (
-      !prevBottom ||
-      !nextBottom ||
-      (index - 1) % 2 !== bottomParity ||
-      (index + 1) % 2 !== bottomParity
+      !prevExtreme ||
+      !nextExtreme ||
+      (index - 1) % 2 !== extremeParity ||
+      (index + 1) % 2 !== extremeParity
     ) {
       return action
     }
 
     return {
       ...action,
-      at: Math.round((prevBottom.at + nextBottom.at) / 2),
+      at: Math.round((prevExtreme.at + nextExtreme.at) / 2),
     }
   })
 
@@ -581,10 +586,24 @@ const actionsReducer = (
     }
 
     case 'equalize-range-preserving-bottom': {
-      const newActions = equalizeIntervalsPreservingBottomInRange(
+      const newActions = equalizeIntervalsPreservingExtremeInRange(
         state.actions,
         action.payload.startIndex,
         action.payload.endIndex,
+        'bottom',
+      )
+
+      if (!newActions) return state
+
+      return saveToHistory(state, newActions)
+    }
+
+    case 'equalize-range-preserving-top': {
+      const newActions = equalizeIntervalsPreservingExtremeInRange(
+        state.actions,
+        action.payload.startIndex,
+        action.payload.endIndex,
+        'top',
       )
 
       if (!newActions) return state

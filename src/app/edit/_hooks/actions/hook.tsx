@@ -92,6 +92,16 @@ export const useActions = (
     [dispatch],
   )
 
+  const equalizeIntervalsPreservingTop = useCallback(
+    (startIndex: number, endIndex: number) => {
+      dispatch({
+        kind: 'equalize-range-preserving-top',
+        payload: { startIndex, endIndex },
+      })
+    },
+    [dispatch],
+  )
+
   const reduceFrequency = useCallback(
     (startIndex: number, endIndex: number, factor: number) => {
       dispatch({
@@ -169,6 +179,7 @@ export const useActions = (
     updateSelectedFromBase,
     equalizeIntervals,
     equalizeIntervalsPreservingBottom,
+    equalizeIntervalsPreservingTop,
     reduceFrequency,
     reduceFrequencyHalfPreservingBottom,
     reduceFrequencyHalfPreservingTop,
