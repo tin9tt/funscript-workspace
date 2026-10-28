@@ -132,6 +132,21 @@ export const useActions = (
     [dispatch],
   )
 
+  const changeUpDownRatio = useCallback(
+    (
+      startIndex: number,
+      endIndex: number,
+      upRatio: number,
+      downRatio: number,
+    ) => {
+      dispatch({
+        kind: 'change-up-down-ratio',
+        payload: { startIndex, endIndex, upRatio, downRatio },
+      })
+    },
+    [dispatch],
+  )
+
   // Persist actions to storage when they change
   useEffect(() => {
     if (_savePersistent && file && state.actions.length > 0) {
@@ -158,5 +173,6 @@ export const useActions = (
     reduceFrequencyHalfPreservingBottom,
     reduceFrequencyHalfPreservingTop,
     reduceFrequencyThirdPreservingTiming,
+    changeUpDownRatio,
   }
 }

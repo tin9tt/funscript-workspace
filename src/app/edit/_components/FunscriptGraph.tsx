@@ -359,6 +359,8 @@ export const FunscriptGraph = ({
 
   const canReduceFrequencyHalfPreservingTop = canReduceFrequencyHalf
 
+  const canChangeUpDownRatio = canReduceFrequencyHalf
+
   const canReduceFrequencyThird = useMemo(() => {
     const indices = [...edit.selectedIndices].sort((a, b) => a - b)
     if (indices.length < 4) return false
@@ -415,6 +417,14 @@ export const FunscriptGraph = ({
     if (!canReduceFrequencyThirdPreservingTiming) return
     edit.reduceFrequencyThirdPreservingTimingSelectedRange()
   }, [canReduceFrequencyThirdPreservingTiming, edit])
+
+  const handleChangeUpDownRatio = useCallback(
+    (upRatio: number, downRatio: number) => {
+      if (!canChangeUpDownRatio) return
+      edit.changeUpDownRatioSelectedRange(upRatio, downRatio)
+    },
+    [canChangeUpDownRatio, edit],
+  )
 
   const handleWheel = useCallback(
     (e: React.WheelEvent<HTMLCanvasElement>) => {
@@ -1358,6 +1368,38 @@ export const FunscriptGraph = ({
           className="px-4 py-2 rounded bg-primary-variant text-primary-content disabled:bg-gray-200 disabled:text-gray-500 disabled:cursor-not-allowed"
         >
           タイミング維持で1/3に間引く
+        </button>
+        <button
+          type="button"
+          onClick={() => handleChangeUpDownRatio(2, 8)}
+          disabled={!canChangeUpDownRatio}
+          className="px-4 py-2 rounded bg-primary-variant text-primary-content disabled:bg-gray-200 disabled:text-gray-500 disabled:cursor-not-allowed"
+        >
+          上下時間比率変更 (↑2:8↓)
+        </button>
+        <button
+          type="button"
+          onClick={() => handleChangeUpDownRatio(4, 6)}
+          disabled={!canChangeUpDownRatio}
+          className="px-4 py-2 rounded bg-primary-variant text-primary-content disabled:bg-gray-200 disabled:text-gray-500 disabled:cursor-not-allowed"
+        >
+          上下時間比率変更 (↑4:6↓)
+        </button>
+        <button
+          type="button"
+          onClick={() => handleChangeUpDownRatio(6, 4)}
+          disabled={!canChangeUpDownRatio}
+          className="px-4 py-2 rounded bg-primary-variant text-primary-content disabled:bg-gray-200 disabled:text-gray-500 disabled:cursor-not-allowed"
+        >
+          上下時間比率変更 (↑6:4↓)
+        </button>
+        <button
+          type="button"
+          onClick={() => handleChangeUpDownRatio(8, 2)}
+          disabled={!canChangeUpDownRatio}
+          className="px-4 py-2 rounded bg-primary-variant text-primary-content disabled:bg-gray-200 disabled:text-gray-500 disabled:cursor-not-allowed"
+        >
+          上下時間比率変更 (↑8:2↓)
         </button>
       </div>
     </div>

@@ -46,6 +46,15 @@ export type ActionsAction =
       payload: { startIndex: number; endIndex: number }
     }
   | {
+      kind: 'change-up-down-ratio'
+      payload: {
+        startIndex: number
+        endIndex: number
+        upRatio: number
+        downRatio: number
+      }
+    }
+  | {
       kind: 'update-selected'
       payload: {
         indices: number[]
@@ -420,6 +429,68 @@ const equalizeIntervalsPreservingBottomInRange = (
   ]
 }
 
+/**
+ * 選択範囲内の上下交互アクションについて、上り時間と下り時間の比率を変更する。
+ * 先頭と同じ側の山（または谷）の時刻を固定し、その間にある反対側の点を
+ * upRatio:downRatio で内分する位置へ移動する。
+ */
+const changeUpDownRatioInRange = (
+  actions: FunscriptAction[],
+  startIndex: number,
+  endIndex: number,
+  upRatio: number,
+  downRatio: number,
+): FunscriptAction[] | null => {
+  if (upRatio <= 0 || downRatio <= 0) return null
+
+  const simplifiedActions = simplifyAlternatingInRange(
+    actions,
+    startIndex,
+    endIndex,
+  )
+  if (!simplifiedActions) return null
+
+  const simplifiedEndIndex = findEndIndexAtOrBefore(
+    simplifiedActions,
+    startIndex,
+    actions[endIndex].at,
+  )
+
+  if (simplifiedEndIndex <= startIndex) return null
+
+  const selectedActions = simplifiedActions.slice(
+    startIndex,
+    simplifiedEndIndex + 1,
+  )
+  const replacement = selectedActions.map((action, index) => {
+    if (index % 2 === 0) return action
+
+    const prevAnchor = selectedActions[index - 1]
+    const nextAnchor = selectedActions[index + 1]
+    if (!nextAnchor) return action
+
+    const isUpFirst = action.pos > prevAnchor.pos
+    const firstRatio = isUpFirst ? upRatio : downRatio
+
+    return {
+      ...action,
+      at: Math.round(
+        prevAnchor.at +
+          ((nextAnchor.at - prevAnchor.at) * firstRatio) /
+            (upRatio + downRatio),
+      ),
+    }
+  })
+
+  if (!assertStrictlyIncreasing(replacement)) return null
+
+  return [
+    ...simplifiedActions.slice(0, startIndex),
+    ...replacement,
+    ...simplifiedActions.slice(simplifiedEndIndex + 1),
+  ]
+}
+
 const actionsReducer = (
   state: ActionsState,
   action: ActionsAction,
@@ -566,6 +637,20 @@ const actionsReducer = (
         action.payload.startIndex,
         action.payload.endIndex,
         3,
+      )
+
+      if (!newActions) return state
+
+      return saveToHistory(state, newActions)
+    }
+
+    case 'change-up-down-ratio': {
+      const newActions = changeUpDownRatioInRange(
+        state.actions,
+        action.payload.startIndex,
+        action.payload.endIndex,
+        action.payload.upRatio,
+        action.payload.downRatio,
       )
 
       if (!newActions) return state
