@@ -1399,6 +1399,9 @@ export const FunscriptGraph = ({
         >
           top維持で1/3に間引く
         </button>
+      </div>
+
+      <div className="flex justify-start gap-2">
         <button
           type="button"
           onClick={() => handleChangeUpDownRatio(2, 8)}
