@@ -38,6 +38,10 @@ export type ActionsAction =
       payload: { startIndex: number; endIndex: number }
     }
   | {
+      kind: 'reduce-frequency-half-preserving-top'
+      payload: { startIndex: number; endIndex: number }
+    }
+  | {
       kind: 'reduce-frequency-third-preserving-timing'
       payload: { startIndex: number; endIndex: number }
     }
@@ -206,9 +210,15 @@ const reduceFrequencyInRange = (
   ]
 }
 
-const findBottomParity = (actions: FunscriptAction[]): number => {
+type PreservedExtreme = 'bottom' | 'top'
+
+const findExtremeParity = (
+  actions: FunscriptAction[],
+  extreme: PreservedExtreme,
+): number => {
   if (actions.length < 2) return 0
-  return actions[0].pos <= actions[1].pos ? 0 : 1
+  const bottomParity = actions[0].pos <= actions[1].pos ? 0 : 1
+  return extreme === 'bottom' ? bottomParity : 1 - bottomParity
 }
 
 const assertStrictlyIncreasing = (actions: FunscriptAction[]): boolean =>
@@ -227,10 +237,11 @@ const findEndIndexAtOrBefore = (
   return endIndex
 }
 
-const reduceFrequencyHalfPreservingBottomInRange = (
+const reduceFrequencyHalfPreservingExtremeInRange = (
   actions: FunscriptAction[],
   startIndex: number,
   endIndex: number,
+  extreme: PreservedExtreme,
 ): FunscriptAction[] | null => {
   const simplifiedActions = simplifyAlternatingInRange(
     actions,
@@ -257,22 +268,22 @@ const reduceFrequencyHalfPreservingBottomInRange = (
 
   const firstPos = selectedActions[0].pos
   const secondPos = selectedActions[1].pos
-  const bottomParity = findBottomParity(selectedActions)
-  const originalBottoms = selectedActions.filter(
-    (_, index) => index % 2 === bottomParity,
+  const extremeParity = findExtremeParity(selectedActions, extreme)
+  const originalExtremes = selectedActions.filter(
+    (_, index) => index % 2 === extremeParity,
   )
 
   const replacement: FunscriptAction[] = Array.from(
     { length: newCount },
     (_, i) => {
       const pos = i % 2 === 0 ? firstPos : secondPos
-      if (i % 2 === bottomParity) {
-        const bottomOrdinal = Math.floor((i - bottomParity) / 2)
+      if (i % 2 === extremeParity) {
+        const extremeOrdinal = Math.floor((i - extremeParity) / 2)
         const sourceIndex = Math.min(
-          bottomOrdinal * 2,
-          originalBottoms.length - 1,
+          extremeOrdinal * 2,
+          originalExtremes.length - 1,
         )
-        return { at: originalBottoms[sourceIndex].at, pos }
+        return { at: originalExtremes[sourceIndex].at, pos }
       }
 
       if (i === 0) return { at: selectedActions[0].at, pos }
@@ -280,21 +291,21 @@ const reduceFrequencyHalfPreservingBottomInRange = (
         return { at: selectedActions[selectedActions.length - 1].at, pos }
       }
 
-      const prevBottomSlot = i - 1
-      const nextBottomSlot = i + 1
-      const prevBottomOrdinal = Math.floor((prevBottomSlot - bottomParity) / 2)
-      const nextBottomOrdinal = Math.floor((nextBottomSlot - bottomParity) / 2)
-      const prevBottom =
-        originalBottoms[
-          Math.min(prevBottomOrdinal * 2, originalBottoms.length - 1)
+      const prevExtremeSlot = i - 1
+      const nextExtremeSlot = i + 1
+      const prevExtremeOrdinal = Math.floor((prevExtremeSlot - extremeParity) / 2)
+      const nextExtremeOrdinal = Math.floor((nextExtremeSlot - extremeParity) / 2)
+      const prevExtreme =
+        originalExtremes[
+          Math.min(prevExtremeOrdinal * 2, originalExtremes.length - 1)
         ]
-      const nextBottom =
-        originalBottoms[
-          Math.min(nextBottomOrdinal * 2, originalBottoms.length - 1)
+      const nextExtreme =
+        originalExtremes[
+          Math.min(nextExtremeOrdinal * 2, originalExtremes.length - 1)
         ]
 
       return {
-        at: Math.round((prevBottom.at + nextBottom.at) / 2),
+        at: Math.round((prevExtreme.at + nextExtreme.at) / 2),
         pos,
       }
     },
@@ -379,7 +390,7 @@ const equalizeIntervalsPreservingBottomInRange = (
     startIndex,
     simplifiedEndIndex + 1,
   )
-  const bottomParity = findBottomParity(selectedActions)
+  const bottomParity = findExtremeParity(selectedActions, 'bottom')
   const replacement = selectedActions.map((action, index) => {
     if (index % 2 === bottomParity) return action
 
@@ -524,10 +535,24 @@ const actionsReducer = (
     }
 
     case 'reduce-frequency-half-preserving-bottom': {
-      const newActions = reduceFrequencyHalfPreservingBottomInRange(
+      const newActions = reduceFrequencyHalfPreservingExtremeInRange(
         state.actions,
         action.payload.startIndex,
         action.payload.endIndex,
+        'bottom',
+      )
+
+      if (!newActions) return state
+
+      return saveToHistory(state, newActions)
+    }
+
+    case 'reduce-frequency-half-preserving-top': {
+      const newActions = reduceFrequencyHalfPreservingExtremeInRange(
+        state.actions,
+        action.payload.startIndex,
+        action.payload.endIndex,
+        'top',
       )
 
       if (!newActions) return state

@@ -112,6 +112,16 @@ export const useActions = (
     [dispatch],
   )
 
+  const reduceFrequencyHalfPreservingTop = useCallback(
+    (startIndex: number, endIndex: number) => {
+      dispatch({
+        kind: 'reduce-frequency-half-preserving-top',
+        payload: { startIndex, endIndex },
+      })
+    },
+    [dispatch],
+  )
+
   const reduceFrequencyThirdPreservingTiming = useCallback(
     (startIndex: number, endIndex: number) => {
       dispatch({
@@ -146,6 +156,7 @@ export const useActions = (
     equalizeIntervalsPreservingBottom,
     reduceFrequency,
     reduceFrequencyHalfPreservingBottom,
+    reduceFrequencyHalfPreservingTop,
     reduceFrequencyThirdPreservingTiming,
   }
 }

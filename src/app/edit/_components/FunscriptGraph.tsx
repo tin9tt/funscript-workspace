@@ -357,6 +357,8 @@ export const FunscriptGraph = ({
 
   const canReduceFrequencyHalfPreservingBottom = canReduceFrequencyHalf
 
+  const canReduceFrequencyHalfPreservingTop = canReduceFrequencyHalf
+
   const canReduceFrequencyThird = useMemo(() => {
     const indices = [...edit.selectedIndices].sort((a, b) => a - b)
     if (indices.length < 4) return false
@@ -398,6 +400,11 @@ export const FunscriptGraph = ({
     if (!canReduceFrequencyHalfPreservingBottom) return
     edit.reduceFrequencyHalfPreservingBottomSelectedRange()
   }, [canReduceFrequencyHalfPreservingBottom, edit])
+
+  const handleReduceFrequencyHalfPreservingTop = useCallback(() => {
+    if (!canReduceFrequencyHalfPreservingTop) return
+    edit.reduceFrequencyHalfPreservingTopSelectedRange()
+  }, [canReduceFrequencyHalfPreservingTop, edit])
 
   const handleReduceFrequencyThird = useCallback(() => {
     if (!canReduceFrequencyThird) return
@@ -1327,6 +1334,14 @@ export const FunscriptGraph = ({
           className="px-4 py-2 rounded bg-primary-variant text-primary-content disabled:bg-gray-200 disabled:text-gray-500 disabled:cursor-not-allowed"
         >
           bottom維持で1/2に間引く
+        </button>
+        <button
+          type="button"
+          onClick={handleReduceFrequencyHalfPreservingTop}
+          disabled={!canReduceFrequencyHalfPreservingTop}
+          className="px-4 py-2 rounded bg-primary-variant text-primary-content disabled:bg-gray-200 disabled:text-gray-500 disabled:cursor-not-allowed"
+        >
+          top維持で1/2に間引く
         </button>
         <button
           type="button"
