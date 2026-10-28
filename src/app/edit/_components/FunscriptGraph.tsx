@@ -378,7 +378,9 @@ export const FunscriptGraph = ({
     return continuous && withinBounds
   }, [edit.selectedIndices, edit.effectiveActions.length])
 
-  const canReduceFrequencyThirdPreservingTiming = canReduceFrequencyThird
+  const canReduceFrequencyThirdPreservingBottom = canReduceFrequencyThird
+
+  const canReduceFrequencyThirdPreservingTop = canReduceFrequencyThird
 
   const handleEqualize = useCallback(() => {
     if (!canEqualize) return
@@ -420,10 +422,15 @@ export const FunscriptGraph = ({
     edit.reduceFrequencySelectedRange(3)
   }, [canReduceFrequencyThird, edit])
 
-  const handleReduceFrequencyThirdPreservingTiming = useCallback(() => {
-    if (!canReduceFrequencyThirdPreservingTiming) return
-    edit.reduceFrequencyThirdPreservingTimingSelectedRange()
-  }, [canReduceFrequencyThirdPreservingTiming, edit])
+  const handleReduceFrequencyThirdPreservingBottom = useCallback(() => {
+    if (!canReduceFrequencyThirdPreservingBottom) return
+    edit.reduceFrequencyThirdPreservingBottomSelectedRange()
+  }, [canReduceFrequencyThirdPreservingBottom, edit])
+
+  const handleReduceFrequencyThirdPreservingTop = useCallback(() => {
+    if (!canReduceFrequencyThirdPreservingTop) return
+    edit.reduceFrequencyThirdPreservingTopSelectedRange()
+  }, [canReduceFrequencyThirdPreservingTop, edit])
 
   const handleChangeUpDownRatio = useCallback(
     (upRatio: number, downRatio: number) => {
@@ -1378,11 +1385,19 @@ export const FunscriptGraph = ({
         </button>
         <button
           type="button"
-          onClick={handleReduceFrequencyThirdPreservingTiming}
-          disabled={!canReduceFrequencyThirdPreservingTiming}
+          onClick={handleReduceFrequencyThirdPreservingBottom}
+          disabled={!canReduceFrequencyThirdPreservingBottom}
           className="px-4 py-2 rounded bg-primary-variant text-primary-content disabled:bg-gray-200 disabled:text-gray-500 disabled:cursor-not-allowed"
         >
-          タイミング維持で1/3に間引く
+          bottom維持で1/3に間引く
+        </button>
+        <button
+          type="button"
+          onClick={handleReduceFrequencyThirdPreservingTop}
+          disabled={!canReduceFrequencyThirdPreservingTop}
+          className="px-4 py-2 rounded bg-primary-variant text-primary-content disabled:bg-gray-200 disabled:text-gray-500 disabled:cursor-not-allowed"
+        >
+          top維持で1/3に間引く
         </button>
         <button
           type="button"

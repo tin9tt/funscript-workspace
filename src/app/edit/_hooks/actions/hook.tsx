@@ -132,10 +132,20 @@ export const useActions = (
     [dispatch],
   )
 
-  const reduceFrequencyThirdPreservingTiming = useCallback(
+  const reduceFrequencyThirdPreservingBottom = useCallback(
     (startIndex: number, endIndex: number) => {
       dispatch({
-        kind: 'reduce-frequency-third-preserving-timing',
+        kind: 'reduce-frequency-third-preserving-bottom',
+        payload: { startIndex, endIndex },
+      })
+    },
+    [dispatch],
+  )
+
+  const reduceFrequencyThirdPreservingTop = useCallback(
+    (startIndex: number, endIndex: number) => {
+      dispatch({
+        kind: 'reduce-frequency-third-preserving-top',
         payload: { startIndex, endIndex },
       })
     },
@@ -183,7 +193,8 @@ export const useActions = (
     reduceFrequency,
     reduceFrequencyHalfPreservingBottom,
     reduceFrequencyHalfPreservingTop,
-    reduceFrequencyThirdPreservingTiming,
+    reduceFrequencyThirdPreservingBottom,
+    reduceFrequencyThirdPreservingTop,
     changeUpDownRatio,
   }
 }

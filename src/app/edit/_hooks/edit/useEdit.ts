@@ -232,7 +232,7 @@ export const useEdit = ({ canvasRef, viewportTimeRange }: UseEditParams) => {
     select.clearSelected,
   ])
 
-  const reduceFrequencyThirdPreservingTimingSelectedRange = useCallback(() => {
+  const reduceFrequencyThirdPreservingBottomSelectedRange = useCallback(() => {
     const indices = [...select.selectedIndices].sort((a, b) => a - b)
     if (indices.length < 4) return false
 
@@ -245,12 +245,34 @@ export const useEdit = ({ canvasRef, viewportTimeRange }: UseEditParams) => {
     const startIndex = indices[0]
     const endIndex = indices[indices.length - 1]
 
-    actionsHook.reduceFrequencyThirdPreservingTiming(startIndex, endIndex)
+    actionsHook.reduceFrequencyThirdPreservingBottom(startIndex, endIndex)
     select.clearSelected()
     return true
   }, [
     select.selectedIndices,
-    actionsHook.reduceFrequencyThirdPreservingTiming,
+    actionsHook.reduceFrequencyThirdPreservingBottom,
+    select.clearSelected,
+  ])
+
+  const reduceFrequencyThirdPreservingTopSelectedRange = useCallback(() => {
+    const indices = [...select.selectedIndices].sort((a, b) => a - b)
+    if (indices.length < 4) return false
+
+    const isContinuous = indices.every(
+      (index, i) => i === 0 || index === indices[i - 1] + 1,
+    )
+
+    if (!isContinuous) return false
+
+    const startIndex = indices[0]
+    const endIndex = indices[indices.length - 1]
+
+    actionsHook.reduceFrequencyThirdPreservingTop(startIndex, endIndex)
+    select.clearSelected()
+    return true
+  }, [
+    select.selectedIndices,
+    actionsHook.reduceFrequencyThirdPreservingTop,
     select.clearSelected,
   ])
 
@@ -325,7 +347,8 @@ export const useEdit = ({ canvasRef, viewportTimeRange }: UseEditParams) => {
     reduceFrequencySelectedRange,
     reduceFrequencyHalfPreservingBottomSelectedRange,
     reduceFrequencyHalfPreservingTopSelectedRange,
-    reduceFrequencyThirdPreservingTimingSelectedRange,
+    reduceFrequencyThirdPreservingBottomSelectedRange,
+    reduceFrequencyThirdPreservingTopSelectedRange,
     changeUpDownRatioSelectedRange,
     // Playback
     ...playback,

@@ -46,7 +46,11 @@ export type ActionsAction =
       payload: { startIndex: number; endIndex: number }
     }
   | {
-      kind: 'reduce-frequency-third-preserving-timing'
+      kind: 'reduce-frequency-third-preserving-bottom'
+      payload: { startIndex: number; endIndex: number }
+    }
+  | {
+      kind: 'reduce-frequency-third-preserving-top'
       payload: { startIndex: number; endIndex: number }
     }
   | {
@@ -250,94 +254,12 @@ const findEndIndexAtOrBefore = (
   return endIndex
 }
 
-const reduceFrequencyHalfPreservingExtremeInRange = (
-  actions: FunscriptAction[],
-  startIndex: number,
-  endIndex: number,
-  extreme: PreservedExtreme,
-): FunscriptAction[] | null => {
-  const simplifiedActions = simplifyAlternatingInRange(
-    actions,
-    startIndex,
-    endIndex,
-  )
-  if (!simplifiedActions) return null
-
-  const simplifiedEndIndex = findEndIndexAtOrBefore(
-    simplifiedActions,
-    startIndex,
-    actions[endIndex].at,
-  )
-
-  if (simplifiedEndIndex <= startIndex) return null
-
-  const selectedActions = simplifiedActions.slice(
-    startIndex,
-    simplifiedEndIndex + 1,
-  )
-  const n = selectedActions.length
-  const newCount = Math.floor((n - 1) / 2) + 1
-  if (newCount < 2) return null
-
-  const firstPos = selectedActions[0].pos
-  const secondPos = selectedActions[1].pos
-  const extremeParity = findExtremeParity(selectedActions, extreme)
-  const originalExtremes = selectedActions.filter(
-    (_, index) => index % 2 === extremeParity,
-  )
-
-  const replacement: FunscriptAction[] = Array.from(
-    { length: newCount },
-    (_, i) => {
-      const pos = i % 2 === 0 ? firstPos : secondPos
-      if (i % 2 === extremeParity) {
-        const extremeOrdinal = Math.floor((i - extremeParity) / 2)
-        const sourceIndex = Math.min(
-          extremeOrdinal * 2,
-          originalExtremes.length - 1,
-        )
-        return { at: originalExtremes[sourceIndex].at, pos }
-      }
-
-      if (i === 0) return { at: selectedActions[0].at, pos }
-      if (i === newCount - 1) {
-        return { at: selectedActions[selectedActions.length - 1].at, pos }
-      }
-
-      const prevExtremeSlot = i - 1
-      const nextExtremeSlot = i + 1
-      const prevExtremeOrdinal = Math.floor((prevExtremeSlot - extremeParity) / 2)
-      const nextExtremeOrdinal = Math.floor((nextExtremeSlot - extremeParity) / 2)
-      const prevExtreme =
-        originalExtremes[
-          Math.min(prevExtremeOrdinal * 2, originalExtremes.length - 1)
-        ]
-      const nextExtreme =
-        originalExtremes[
-          Math.min(nextExtremeOrdinal * 2, originalExtremes.length - 1)
-        ]
-
-      return {
-        at: Math.round((prevExtreme.at + nextExtreme.at) / 2),
-        pos,
-      }
-    },
-  )
-
-  if (!assertStrictlyIncreasing(replacement)) return null
-
-  return [
-    ...simplifiedActions.slice(0, startIndex),
-    ...replacement,
-    ...simplifiedActions.slice(simplifiedEndIndex + 1),
-  ]
-}
-
-const reduceFrequencyPreservingTimingInRange = (
+const reduceFrequencyPreservingExtremeInRange = (
   actions: FunscriptAction[],
   startIndex: number,
   endIndex: number,
   factor: number,
+  extreme: PreservedExtreme,
 ): FunscriptAction[] | null => {
   if (factor < 2) return null
 
@@ -360,15 +282,58 @@ const reduceFrequencyPreservingTimingInRange = (
     startIndex,
     simplifiedEndIndex + 1,
   )
-  const newCount = Math.floor((selectedActions.length - 1) / factor) + 1
+  const n = selectedActions.length
+  const newCount = Math.floor((n - 1) / factor) + 1
   if (newCount < 2) return null
 
-  const replacement: FunscriptAction[] = []
-  for (let i = 0; i < newCount; i += 1) {
-    const sourceAction = selectedActions[i * factor]
-    if (!sourceAction) return null
-    replacement.push(sourceAction)
-  }
+  const firstPos = selectedActions[0].pos
+  const secondPos = selectedActions[1].pos
+  const extremeParity = findExtremeParity(selectedActions, extreme)
+  const originalExtremes = selectedActions.filter(
+    (_, index) => index % 2 === extremeParity,
+  )
+
+  const replacement: FunscriptAction[] = Array.from(
+    { length: newCount },
+    (_, i) => {
+      const pos = i % 2 === 0 ? firstPos : secondPos
+      if (i % 2 === extremeParity) {
+        const extremeOrdinal = Math.floor((i - extremeParity) / 2)
+        const sourceIndex = Math.min(
+          extremeOrdinal * factor,
+          originalExtremes.length - 1,
+        )
+        return { at: originalExtremes[sourceIndex].at, pos }
+      }
+
+      if (i === 0) return { at: selectedActions[0].at, pos }
+      if (i === newCount - 1) {
+        return { at: selectedActions[selectedActions.length - 1].at, pos }
+      }
+
+      const prevExtremeSlot = i - 1
+      const nextExtremeSlot = i + 1
+      const prevExtremeOrdinal = Math.floor(
+        (prevExtremeSlot - extremeParity) / 2,
+      )
+      const nextExtremeOrdinal = Math.floor(
+        (nextExtremeSlot - extremeParity) / 2,
+      )
+      const prevExtreme =
+        originalExtremes[
+          Math.min(prevExtremeOrdinal * factor, originalExtremes.length - 1)
+        ]
+      const nextExtreme =
+        originalExtremes[
+          Math.min(nextExtremeOrdinal * factor, originalExtremes.length - 1)
+        ]
+
+      return {
+        at: Math.round((prevExtreme.at + nextExtreme.at) / 2),
+        pos,
+      }
+    },
+  )
 
   if (!assertStrictlyIncreasing(replacement)) return null
 
@@ -625,10 +590,11 @@ const actionsReducer = (
     }
 
     case 'reduce-frequency-half-preserving-bottom': {
-      const newActions = reduceFrequencyHalfPreservingExtremeInRange(
+      const newActions = reduceFrequencyPreservingExtremeInRange(
         state.actions,
         action.payload.startIndex,
         action.payload.endIndex,
+        2,
         'bottom',
       )
 
@@ -638,10 +604,11 @@ const actionsReducer = (
     }
 
     case 'reduce-frequency-half-preserving-top': {
-      const newActions = reduceFrequencyHalfPreservingExtremeInRange(
+      const newActions = reduceFrequencyPreservingExtremeInRange(
         state.actions,
         action.payload.startIndex,
         action.payload.endIndex,
+        2,
         'top',
       )
 
@@ -650,12 +617,27 @@ const actionsReducer = (
       return saveToHistory(state, newActions)
     }
 
-    case 'reduce-frequency-third-preserving-timing': {
-      const newActions = reduceFrequencyPreservingTimingInRange(
+    case 'reduce-frequency-third-preserving-bottom': {
+      const newActions = reduceFrequencyPreservingExtremeInRange(
         state.actions,
         action.payload.startIndex,
         action.payload.endIndex,
         3,
+        'bottom',
+      )
+
+      if (!newActions) return state
+
+      return saveToHistory(state, newActions)
+    }
+
+    case 'reduce-frequency-third-preserving-top': {
+      const newActions = reduceFrequencyPreservingExtremeInRange(
+        state.actions,
+        action.payload.startIndex,
+        action.payload.endIndex,
+        3,
+        'top',
       )
 
       if (!newActions) return state
