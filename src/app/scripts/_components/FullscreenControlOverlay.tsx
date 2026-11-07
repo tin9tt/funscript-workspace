@@ -1,6 +1,7 @@
 'use client'
 
 import clsx from 'clsx'
+import { ReactNode } from 'react'
 import { FiPause, FiPlay, FiX } from 'react-icons/fi'
 import { ToggleSwitch, VerticalRangeSlider } from '@/app/_components/common'
 import { DeviceControlPanel } from './DeviceControlPanel'
@@ -11,6 +12,7 @@ export type FullscreenOverlayProps = {
   onOptionsChange: (options: OptionsState) => void
   timingOffsetMs: number
   onTimingOffsetChange: (ms: number) => void
+  playbackOption?: ReactNode
   isMediaPlaying: boolean
   onPlayToggle: () => void
   isManualPlaying: boolean
@@ -30,6 +32,7 @@ export const FullscreenControlOverlay = ({
   onOptionsChange,
   timingOffsetMs,
   onTimingOffsetChange,
+  playbackOption,
   isMediaPlaying,
   onPlayToggle,
   isManualPlaying,
@@ -135,6 +138,8 @@ export const FullscreenControlOverlay = ({
             >
               Script Options
             </div>
+
+            {playbackOption}
 
             <div className={clsx('space-y-3')}>
               <div className={clsx('text-sm', 'font-medium')}>

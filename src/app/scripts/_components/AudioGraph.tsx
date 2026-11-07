@@ -1,43 +1,31 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import WavesurferPlayer from '@wavesurfer/react'
 import clsx from 'clsx'
 import { AudioSelector } from './AudioSelector'
-import WaveSurfer from 'wavesurfer.js'
 import { roundTime, useSeekContext } from '../_hooks/seek'
 import { ImageSelector } from './ImageSelector'
+import type { AudioSourceState } from '../_hooks/audioSource'
+import { useWaveSurferPlayer } from '../_hooks/useWaveSurferPlayer'
 
-export const AudioGraph = ({
-  file,
-  onAddImage,
-  graphLeftPaddingPercentage,
-}: {
+export interface AudioGraphProps {
   file?: File
+  sourceState: AudioSourceState
+  onAudioFileSelected: (file: File) => void
   onAddImage: (file: File) => void
   /** percentage of width as [0..1] (0 = 0%, 1 = 100%) */
   graphLeftPaddingPercentage: number
-}) => {
-  const [audioFile, setAudioFile] = useState<File | undefined>()
-  const [url, setURL] = useState<string | undefined>()
-  const [filename, setName] = useState('')
-  const [loading, setLoading] = useState(false)
-  const onAudioFileSelected = (file: File) => {
-    setAudioFile(file)
-  }
-  useEffect(() => {
-    if (file && file.type.split('/')[0] === 'audio') {
-      setAudioFile(file)
-    }
-  }, [file])
+}
 
-  const [wavesurfer, setWavesurfer] = useState<WaveSurfer | undefined>()
-  const onReady = (ws: WaveSurfer) => {
-    setWavesurfer(ws)
-    init(ws.getDuration())
-    setLoading(false)
-  }
-
+export const AudioGraph = ({
+  file,
+  sourceState: { source, failed },
+  onAudioFileSelected,
+  onAddImage,
+  graphLeftPaddingPercentage,
+}: AudioGraphProps) => {
+  const filename = file?.name ?? ''
+  const url = source?.url
   const {
     duration,
     number,
@@ -53,23 +41,49 @@ export const AudioGraph = ({
 
   const [isFinished, setIsFinished] = useState(false)
 
-  useEffect(() => {
-    if (!audioFile) {
-      setURL(undefined)
-      setName('')
-      setLoading(false)
+  const graphContainerRef = useRef<HTMLDivElement>(null)
+  const waveformContainerRef = useRef<HTMLDivElement>(null)
+  const scroll = (currentTime: number) => {
+    graphContainerRef.current?.scrollTo({ left: currentTime * 100 })
+    if (seeking === 2) {
       return
     }
+    seek(currentTime)
+  }
 
-    const objectURL = URL.createObjectURL(audioFile)
-    setURL(objectURL)
-    setName(audioFile.name)
-    setLoading(true)
+  const wavesurfer = useWaveSurferPlayer({
+    containerRef: waveformContainerRef,
+    source,
+    width: duration * 100,
+    handlers: {
+      onReady: (ws) => init(ws.getDuration()),
+      onClick: async () => {
+        const sleep = (ms: number) => new Promise((res) => setTimeout(res, ms))
+        await sleep(50)
+        seek(currentTime)
+        scroll(currentTime)
+      },
+      onAudioprocess: scroll,
+      onSeeking: scroll,
+      onFinish: () => {
+        // 再生終了フラグを設定
+        setIsFinished(true)
+        // wavesurferを停止し、位置をリセット
+        wavesurfer?.pause()
+        wavesurfer?.seekTo(0)
+        seek(0)
+        syncPlayStateOnFinish()
+      },
+    },
+  })
+  const loading = Boolean(file) && !failed && !wavesurfer
+
+  useEffect(() => {
+    if (!file) return
     setIsFinished(false)
     wavesurfer?.seekTo(0)
-
-    return () => URL.revokeObjectURL(objectURL)
-  }, [audioFile])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [file])
 
   useEffect(() => {
     // 再生終了フラグがセットされている場合は自動再生を防ぐ
@@ -78,14 +92,6 @@ export const AudioGraph = ({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isPlaying, isFinished])
-  const scroll = (currentTime: number) => {
-    graphContainerRef.current?.scrollTo({ left: currentTime * 100 })
-    if (seeking === 2) {
-      return
-    }
-    seek(currentTime)
-  }
-  const graphContainerRef = useRef<HTMLDivElement>(null)
   useEffect(() => {
     graphContainerRef.current?.scrollTo({ left: currentTime * 100 })
     wavesurfer?.seekTo(currentTime / duration)
@@ -106,6 +112,7 @@ export const AudioGraph = ({
         </div>
       </div>
       {loading && <>{`Loading...`}</>}
+      {failed && <>{`Failed to decode audio`}</>}
       <div
         className={clsx('flex', 'overflow-x-scroll', 'scrollbar-primary')}
         hidden={loading}
@@ -139,29 +146,7 @@ export const AudioGraph = ({
           }}
           onClick={() => wavesurfer?.seekTo(0)}
         />
-        <WavesurferPlayer
-          width={duration * 100}
-          url={url}
-          onReady={onReady}
-          onClick={async () => {
-            const sleep = (ms: number) =>
-              new Promise((res) => setTimeout(res, ms))
-            await sleep(50)
-            seek(currentTime)
-            scroll(currentTime)
-          }}
-          onAudioprocess={(_, currentTime) => scroll(currentTime)}
-          onSeeking={(_, currentTime) => scroll(currentTime)}
-          onFinish={() => {
-            // 再生終了フラグを設定
-            setIsFinished(true)
-            // wavesurferを停止し、位置をリセット
-            wavesurfer?.pause()
-            wavesurfer?.seekTo(0)
-            seek(0)
-            syncPlayStateOnFinish()
-          }}
-        />
+        <div ref={waveformContainerRef} />
         <div
           className={clsx('h-full')}
           style={{

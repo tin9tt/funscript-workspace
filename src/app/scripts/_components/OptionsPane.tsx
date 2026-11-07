@@ -2,7 +2,7 @@
 
 import clsx from 'clsx'
 import { Card } from '../../_components/common'
-import { useState } from 'react'
+import { ReactNode, useState } from 'react'
 import { ToggleSwitch, VerticalRangeSlider } from '@/app/_components/common'
 
 export interface OptionsState {
@@ -23,6 +23,7 @@ interface OptionsPaneProps {
   onOptionsChange: (options: OptionsState) => void
   timingOffsetMs: number
   onTimingOffsetChange: (ms: number) => void
+  playbackOption?: ReactNode
   className?: string
   isPlaying?: boolean
   onPaneOpen?: () => void
@@ -35,6 +36,7 @@ export const OptionsPane = ({
   onOptionsChange,
   timingOffsetMs,
   onTimingOffsetChange,
+  playbackOption,
   className,
   isPlaying = false,
   onPaneOpen,
@@ -123,21 +125,25 @@ export const OptionsPane = ({
 
           {/* Row: Invert Toggle + Range Slider side by side */}
           <div className={clsx('grid', 'grid-cols-2', 'gap-3')}>
-            {/* Invert Toggle */}
-            <div className={clsx('space-y-2')}>
-              <label className={clsx('text-sm', 'font-medium')}>
-                Invert Script
-              </label>
-              <div className={clsx('flex', 'items-center', 'gap-2')}>
-                <ToggleSwitch
-                  checked={options.inverted}
-                  onChange={handleInvertToggle}
-                  disabled={isPlaying}
-                />
-                <span className={clsx('text-xs', 'text-gray-600')}>
-                  {options.inverted ? 'On' : 'Off'}
-                </span>
+            <div className={clsx('space-y-4')}>
+              {/* Invert Toggle */}
+              <div className={clsx('space-y-2')}>
+                <label className={clsx('text-sm', 'font-medium')}>
+                  Invert Script
+                </label>
+                <div className={clsx('flex', 'items-center', 'gap-2')}>
+                  <ToggleSwitch
+                    checked={options.inverted}
+                    onChange={handleInvertToggle}
+                    disabled={isPlaying}
+                  />
+                  <span className={clsx('text-xs', 'text-gray-600')}>
+                    {options.inverted ? 'On' : 'Off'}
+                  </span>
+                </div>
               </div>
+
+              {playbackOption}
             </div>
 
             {/* Range Slider */}

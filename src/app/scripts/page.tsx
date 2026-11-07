@@ -3,7 +3,11 @@
 import { Card } from '../_components/common'
 import { ScriptGraph } from './_components/ScriptGraph'
 import clsx from 'clsx'
-import { AudioGraph } from './_components/AudioGraph'
+import { PcmAudioGraph } from './_components/PcmAudioGraph'
+import { LegacyAudioGraph } from './_components/LegacyAudioGraph'
+import { LegacyPlaybackToggle } from './_components/LegacyPlaybackToggle'
+import { useLegacyPlaybackOption } from './_hooks/legacyPlayback'
+import { useSelectedAudioFile } from './_hooks/useSelectedAudioFile'
 import { useFileContext } from './_hooks/file'
 import { FullscreenVideoViewer } from './_components/FullscreenVideoViewer'
 import { useDeviceContext } from './_hooks/device'
@@ -208,6 +212,9 @@ const useFile = (duration: number) => {
   const { timingOffsetMs, saveTimingOffsetMs } = useTimingOffsetOption(
     generateFileId(track?.file),
   )
+  const { isLegacyPlayback, saveIsLegacyPlayback } = useLegacyPlaybackOption(
+    generateFileId(track?.file),
+  )
   const invertedTracks = useScriptInvert({ tracks, images }, options.inverted)
   const rangeTracks = useScriptRange(invertedTracks, options.range)
   const finalTracks = useScriptTimingOffset(rangeTracks, timingOffsetMs)
@@ -221,6 +228,8 @@ const useFile = (duration: number) => {
     saveLoopRange,
     timingOffsetMs,
     saveTimingOffsetMs,
+    isLegacyPlayback,
+    saveIsLegacyPlayback,
   }
 }
 
@@ -263,6 +272,8 @@ export default function Scripts() {
     saveLoopRange,
     timingOffsetMs,
     saveTimingOffsetMs,
+    isLegacyPlayback,
+    saveIsLegacyPlayback,
   } = useFile(duration)
   const hasScript = Boolean(tracks[0]?.script)
   hasScriptRef.current = hasScript
@@ -416,11 +427,32 @@ export default function Scripts() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
+  const [selectedAudioFile, setSelectedAudioFile] = useSelectedAudioFile(
+    tracks[0]?.kind === 'audio' ? tracks[0].file : undefined,
+  )
+  const AudioGraphForPlayback = isLegacyPlayback
+    ? LegacyAudioGraph
+    : PcmAudioGraph
+
+  const handleLegacyPlaybackChange = (enabled: boolean) => {
+    // プレイヤーが作り直されるので、現在位置を新しいプレイヤーへ引き継ぐ
+    seek(currentTime, { skipCallback: true })
+    saveIsLegacyPlayback(enabled)
+  }
+  const playbackOption = tracks[0]?.kind === 'audio' && (
+    <LegacyPlaybackToggle
+      enabled={isLegacyPlayback}
+      onChange={handleLegacyPlaybackChange}
+      disabled={isPlaying}
+    />
+  )
+
   const fullscreenOverlayProps = {
     options: option,
     onOptionsChange: saveOption,
     timingOffsetMs,
     onTimingOffsetChange: saveTimingOffsetMs,
+    playbackOption,
     isMediaPlaying: isPlaying,
     onPlayToggle: isPlaying ? pause : play,
     isManualPlaying: isManualContinuousPlaying,
@@ -438,8 +470,9 @@ export default function Scripts() {
       </div>
       <Card className={clsx('py-8', 'grid', 'gap-8')}>
         {tracks[0]?.kind === 'audio' && (
-          <AudioGraph
-            file={tracks[0]?.file}
+          <AudioGraphForPlayback
+            file={selectedAudioFile}
+            onAudioFileSelected={setSelectedAudioFile}
             onAddImage={addImage}
             graphLeftPaddingPercentage={0.25}
           />
@@ -515,6 +548,7 @@ export default function Scripts() {
                   onOptionsChange={saveOption}
                   timingOffsetMs={timingOffsetMs}
                   onTimingOffsetChange={saveTimingOffsetMs}
+                  playbackOption={playbackOption}
                   isPlaying={isPlaying}
                   onPaneOpen={handlePaneOpen}
                   isExpanded={isPaneExpanded}
