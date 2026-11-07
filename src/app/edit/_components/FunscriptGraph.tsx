@@ -4,6 +4,7 @@ import { useRef, useEffect, useState, useMemo, useCallback } from 'react'
 import { type JobStateType } from '../_hooks/realtimeEdit/useJobState'
 import { useEdit } from '../_hooks/edit'
 import WaveSurfer from 'wavesurfer.js'
+import { firstGridColumn, gridColumnTime } from '@/lib/audio/spectrogramGrid'
 import { calculateSpeed, isSpeedInRange } from '@/lib/funscript'
 
 const VIEWPORT_TIME_RANGE_DEFAULT = 10
@@ -287,7 +288,7 @@ export const FunscriptGraph = ({
     centerData: Float32Array
   } | null>(null)
   const lastSpectrogramStateRef = useRef<{
-    startTimeSec: number
+    firstColumn: number
     width: number
     height: number
     columnCount: number
@@ -295,7 +296,6 @@ export const FunscriptGraph = ({
     channelMode: SpectrogramChannelMode
     viewportTimeRange: number
   } | null>(null)
-  const spectrogramColumnRemainderRef = useRef(0)
   const spectrogramShiftBufferRef = useRef<HTMLCanvasElement | null>(null)
   // Scratch buffers for FFT computation — allocated once per sample-rate, reused across renders.
   const spectrogramScratchRef = useRef<{
@@ -477,7 +477,6 @@ export const FunscriptGraph = ({
     if (edit.file) {
       setDecodedAudioData(null)
       lastSpectrogramStateRef.current = null
-      spectrogramColumnRemainderRef.current = 0
       const sourceFile = edit.file
       const url = URL.createObjectURL(edit.file)
       const ws = WaveSurfer.create({
@@ -539,7 +538,6 @@ export const FunscriptGraph = ({
       setDuration(0)
       setDecodedAudioData(null)
       lastSpectrogramStateRef.current = null
-      spectrogramColumnRemainderRef.current = 0
     }
   }, [edit.file])
 
@@ -684,6 +682,8 @@ export const FunscriptGraph = ({
     )
     const columnCount = Math.max(1, Math.floor(width / columnPixelWidth))
     const spectrogramWidth = columnCount * columnPixelWidth
+    const secondsPerColumn = (viewDuration * columnPixelWidth) / width
+    const firstColumn = firstGridColumn(startTimeSec, secondsPerColumn)
     const rowCount = height
     const nyquistBin = Math.floor(SPECTROGRAM_FFT_SIZE / 2)
 
@@ -753,13 +753,12 @@ export const FunscriptGraph = ({
       (audioDurationSec * sampleRate) / SPECTROGRAM_HOP_SIZE,
     )
 
-    const drawSpectrogramColumn = (
-      column: number,
-      baseStartTimeSec: number,
-    ) => {
-      const timeSec = baseStartTimeSec + (column / columnCount) * viewDuration
-      const nextTimeSec =
-        baseStartTimeSec + ((column + 1) / columnCount) * viewDuration
+    const drawSpectrogramColumn = (column: number) => {
+      const timeSec = gridColumnTime(firstColumn + column, secondsPerColumn)
+      const nextTimeSec = gridColumnTime(
+        firstColumn + column + 1,
+        secondsPerColumn,
+      )
       const x = column * columnPixelWidth
 
       if (nextTimeSec < 0 || timeSec > audioDurationSec) {
@@ -910,29 +909,20 @@ export const FunscriptGraph = ({
     if (!canScrollReuse) {
       ctx.clearRect(0, 0, width, height)
       for (let column = 0; column < columnCount; column++) {
-        drawSpectrogramColumn(column, startTimeSec)
+        drawSpectrogramColumn(column)
       }
       if (spectrogramWidth < width) {
         ctx.fillStyle = '#000000'
         ctx.fillRect(spectrogramWidth, 0, width - spectrogramWidth, height)
       }
-      spectrogramColumnRemainderRef.current = 0
     } else {
-      const deltaSec = startTimeSec - lastState.startTimeSec
-      const deltaColumnsFloat =
-        (deltaSec / viewDuration) * columnCount +
-        spectrogramColumnRemainderRef.current
-      const shiftColumns =
-        deltaColumnsFloat >= 0
-          ? Math.floor(deltaColumnsFloat)
-          : Math.ceil(deltaColumnsFloat)
-      spectrogramColumnRemainderRef.current = deltaColumnsFloat - shiftColumns
+      const shiftColumns = firstColumn - lastState.firstColumn
 
       if (shiftColumns !== 0) {
         if (Math.abs(shiftColumns) >= columnCount) {
           ctx.clearRect(0, 0, width, height)
           for (let column = 0; column < columnCount; column++) {
-            drawSpectrogramColumn(column, startTimeSec)
+            drawSpectrogramColumn(column)
           }
           if (spectrogramWidth < width) {
             ctx.fillStyle = '#000000'
@@ -967,14 +957,14 @@ export const FunscriptGraph = ({
               height,
             )
             for (let column = redrawStart; column < columnCount; column++) {
-              drawSpectrogramColumn(column, startTimeSec)
+              drawSpectrogramColumn(column)
             }
           } else {
             const redrawEnd = -shiftColumns
             const redrawWidth = -shiftPixels
             ctx.clearRect(0, 0, redrawWidth, height)
             for (let column = 0; column < redrawEnd; column++) {
-              drawSpectrogramColumn(column, startTimeSec)
+              drawSpectrogramColumn(column)
             }
           }
           if (spectrogramWidth < width) {
@@ -986,7 +976,7 @@ export const FunscriptGraph = ({
     }
 
     lastSpectrogramStateRef.current = {
-      startTimeSec,
+      firstColumn,
       width,
       height,
       columnCount,
