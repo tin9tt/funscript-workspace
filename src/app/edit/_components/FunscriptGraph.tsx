@@ -3,8 +3,13 @@
 import { useRef, useEffect, useState, useMemo, useCallback } from 'react'
 import { type JobStateType } from '../_hooks/realtimeEdit/useJobState'
 import { useEdit } from '../_hooks/edit'
-import WaveSurfer from 'wavesurfer.js'
-import { firstGridColumn, gridColumnTime } from '@/lib/audio/spectrogramGrid'
+import { usePlayback } from '../_hooks/playback'
+import {
+  firstGridColumn,
+  gridColumnTime,
+  peakInTimeRange,
+  type PcmAudio,
+} from '@/lib/audio'
 import { calculateSpeed, isSpeedInRange } from '@/lib/funscript'
 
 const VIEWPORT_TIME_RANGE_DEFAULT = 10
@@ -279,15 +284,9 @@ export const FunscriptGraph = ({
     viewportTimeRange,
   })
 
-  const [peaks, setPeaks] = useState<(number[] | Float32Array)[] | null>(null)
-  const [duration, setDuration] = useState<number>(0)
-  const [decodedAudioData, setDecodedAudioData] = useState<{
-    sampleRate: number
-    leftData: Float32Array
-    rightData: Float32Array
-    centerData: Float32Array
-  } | null>(null)
+  const { audioAnalysis } = usePlayback()
   const lastSpectrogramStateRef = useRef<{
+    pcm: PcmAudio
     firstColumn: number
     width: number
     height: number
@@ -470,76 +469,12 @@ export const FunscriptGraph = ({
     }
   }, [])
 
-  // メディアファイルからピークデータを抽出
+  // 解析データがない間は前のファイルの背景を残さない
   useEffect(() => {
-    let isCancelled = false
-
-    if (edit.file) {
-      setDecodedAudioData(null)
-      lastSpectrogramStateRef.current = null
-      const sourceFile = edit.file
-      const url = URL.createObjectURL(edit.file)
-      const ws = WaveSurfer.create({
-        container: document.createElement('div'),
-        url: url,
-      })
-
-      ws.on('ready', () => {
-        if (isCancelled) return
-        const exportedPeaks = ws.exportPeaks()
-        setPeaks(exportedPeaks)
-        setDuration(ws.getDuration())
-        ws.destroy()
-        URL.revokeObjectURL(url)
-      })
-
-      void (async () => {
-        const audioContext = new AudioContext()
-        try {
-          const arrayBuffer = await sourceFile.arrayBuffer()
-          const audioBuffer = await audioContext.decodeAudioData(arrayBuffer)
-          if (isCancelled) return
-
-          const leftChannel = audioBuffer.getChannelData(0)
-          const rightChannel =
-            audioBuffer.numberOfChannels > 1
-              ? audioBuffer.getChannelData(1)
-              : leftChannel
-          const leftData = new Float32Array(leftChannel.length)
-          leftData.set(leftChannel)
-          const rightData = new Float32Array(rightChannel.length)
-          rightData.set(rightChannel)
-          const centerData = new Float32Array(audioBuffer.length)
-          for (let i = 0; i < centerData.length; i++) {
-            centerData[i] = (leftData[i] + rightData[i]) / 2
-          }
-
-          setDecodedAudioData({
-            sampleRate: audioBuffer.sampleRate,
-            leftData,
-            rightData,
-            centerData,
-          })
-        } catch (error) {
-          console.error('Failed to decode audio for spectrogram', error)
-          setDecodedAudioData(null)
-        } finally {
-          await audioContext.close()
-        }
-      })()
-
-      return () => {
-        isCancelled = true
-        ws.destroy()
-        URL.revokeObjectURL(url)
-      }
-    } else {
-      setPeaks(null)
-      setDuration(0)
-      setDecodedAudioData(null)
-      lastSpectrogramStateRef.current = null
-    }
-  }, [edit.file])
+    if (audioAnalysis) return
+    const canvas = waveformCanvasRef.current
+    canvas?.getContext('2d')?.clearRect(0, 0, canvas.width, canvas.height)
+  }, [audioAnalysis])
 
   // 波形背景を描画 — ImageData で一括書き込みし Canvas API 呼び出しを最小化
   useEffect(() => {
@@ -547,7 +482,7 @@ export const FunscriptGraph = ({
 
     const canvas = waveformCanvasRef.current
     const container = containerRef.current
-    if (!canvas || !container || !peaks || duration === 0) return
+    if (!canvas || !container || !audioAnalysis) return
 
     const ctx = canvas.getContext('2d')
     if (!ctx) return
@@ -564,27 +499,10 @@ export const FunscriptGraph = ({
     const viewDuration = viewportTimeRange * 2
     const { width, height } = canvas
 
-    const channelCount = Math.min(peaks.length, 2)
-    const channelData = peaks.slice(0, channelCount)
-    if (channelData.length === 1) channelData.push(channelData[0])
-
-    const topChannel = channelData[0]
-    const bottomChannel = channelData[1]
+    const { peaks } = audioAnalysis
     const topHalfHeight = height / 2
     const bottomHalfHeight = height / 2
     const bottomY = height / 2
-    const sampleRate = topChannel.length / duration
-
-    let topMaxValue = 0
-    let bottomMaxValue = 0
-    for (let i = 0; i < topChannel.length; i++) {
-      const topAbs = Math.abs(topChannel[i])
-      const bottomAbs = Math.abs(bottomChannel[i])
-      if (topAbs > topMaxValue) topMaxValue = topAbs
-      if (bottomAbs > bottomMaxValue) bottomMaxValue = bottomAbs
-    }
-    if (topMaxValue === 0) topMaxValue = 1
-    if (bottomMaxValue === 0) bottomMaxValue = 1
 
     // Reuse ImageData buffer to avoid per-frame allocation
     if (
@@ -601,10 +519,20 @@ export const FunscriptGraph = ({
 
     for (let i = 0; i < width; i++) {
       const pixelTimeSec = startTimeSec + (i / width) * viewDuration
-      if (pixelTimeSec < 0 || pixelTimeSec > duration) continue
-
-      const sampleIndex = Math.floor(pixelTimeSec * sampleRate)
-      if (sampleIndex < 0 || sampleIndex >= topChannel.length) continue
+      const nextPixelTimeSec = startTimeSec + ((i + 1) / width) * viewDuration
+      const topValue = peakInTimeRange(
+        peaks,
+        peaks.left,
+        pixelTimeSec,
+        nextPixelTimeSec,
+      )
+      const bottomValue = peakInTimeRange(
+        peaks,
+        peaks.right,
+        pixelTimeSec,
+        nextPixelTimeSec,
+      )
+      if (topValue === null || bottomValue === null) continue
 
       const isPlayed = pixelTimeSec <= currentTimeSec
       // rgba(59, 130, 246, 0.5) for played, rgba(148, 163, 184, 0.5) for unplayed
@@ -613,11 +541,9 @@ export const FunscriptGraph = ({
       const b = isPlayed ? 246 : 184
       const a = 128 // 0.5 opacity
 
-      const topValue = Math.abs(topChannel[sampleIndex]) / topMaxValue
       const topBarHeight = Math.floor(topValue * topHalfHeight)
       const topStart = Math.floor(topHalfHeight - topBarHeight)
 
-      const bottomValue = Math.abs(bottomChannel[sampleIndex]) / bottomMaxValue
       const bottomBarHeight = Math.floor(bottomValue * bottomHalfHeight)
       const bottomEnd = Math.floor(bottomY + bottomBarHeight)
 
@@ -638,7 +564,7 @@ export const FunscriptGraph = ({
     }
 
     ctx.putImageData(imageData, 0, 0)
-  }, [displayMode, duration, edit.currentTime, peaks, viewportTimeRange])
+  }, [audioAnalysis, displayMode, edit.currentTime, viewportTimeRange])
 
   // スペクトラム背景を描画 — バッファ再利用・ImageData 一括書き込みで高速化
   // spectrogramViewportTimeRange を使用し、ズーム操作中は旧スケールを維持（デバウンス後に更新）
@@ -648,7 +574,7 @@ export const FunscriptGraph = ({
       lastSpectrogramStateRef.current = null
       return
     }
-    if (!decodedAudioData || duration === 0) return
+    if (!audioAnalysis) return
 
     const canvas = waveformCanvasRef.current
     const container = containerRef.current
@@ -669,11 +595,11 @@ export const FunscriptGraph = ({
     }
 
     const viewDuration = spectrogramViewportTimeRange * 2
-    const leftChannel = decodedAudioData.leftData
-    const rightChannel = decodedAudioData.rightData
-    const centerChannel = decodedAudioData.centerData
-    const sampleRate = decodedAudioData.sampleRate
-    const audioDurationSec = centerChannel.length / sampleRate
+    const { pcm } = audioAnalysis
+    const leftChannel = pcm.left
+    const rightChannel = pcm.right
+    const sampleRate = pcm.sampleRate
+    const audioDurationSec = pcm.duration
 
     const preferredColumnCount = Math.min(SPECTROGRAM_TIME_SLICES, width)
     const columnPixelWidth = Math.max(
@@ -842,7 +768,7 @@ export const FunscriptGraph = ({
           )
         } else {
           computeFftPowerSpectrum(
-            centerChannel,
+            pcm.center,
             centerIndex,
             SPECTROGRAM_WINDOW_SIZE,
             SPECTROGRAM_FFT_SIZE,
@@ -899,6 +825,7 @@ export const FunscriptGraph = ({
     const lastState = lastSpectrogramStateRef.current
     const canScrollReuse =
       lastState &&
+      lastState.pcm === pcm &&
       lastState.width === width &&
       lastState.height === height &&
       lastState.columnCount === columnCount &&
@@ -976,6 +903,7 @@ export const FunscriptGraph = ({
     }
 
     lastSpectrogramStateRef.current = {
+      pcm,
       firstColumn,
       width,
       height,
@@ -985,9 +913,8 @@ export const FunscriptGraph = ({
       viewportTimeRange: spectrogramViewportTimeRange,
     }
   }, [
-    decodedAudioData,
+    audioAnalysis,
     displayMode,
-    duration,
     edit.currentTime,
     spectrogramChannelMode,
     spectrogramViewportTimeRange,

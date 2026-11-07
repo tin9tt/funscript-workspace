@@ -4,8 +4,16 @@ import { usePlayback } from '../_hooks/playback'
 import { useEffect, useRef, useState } from 'react'
 
 export const MediaPlayer = () => {
-  const { file, isPlaying, currentTime, pendingSeek, setCurrentTime, setPlaying, clearSeek } =
-    usePlayback()
+  const {
+    file,
+    playbackSource,
+    isPlaying,
+    currentTime,
+    pendingSeek,
+    setCurrentTime,
+    setPlaying,
+    clearSeek,
+  } = usePlayback()
   const [duration, setDuration] = useState(0)
   const videoRef = useRef<HTMLVideoElement>(null)
   const audioRef = useRef<HTMLAudioElement>(null)
@@ -13,29 +21,25 @@ export const MediaPlayer = () => {
   const isVideo = file?.type.startsWith('video')
   const isAudio = file?.type.startsWith('audio')
 
-  // ファイルが変更されたらメディアをロード
+  // 音源の準備ができたらメディアをロード
   useEffect(() => {
-    if (!file) return
+    const mediaElement = isVideo ? videoRef.current : audioRef.current
+    if (!mediaElement || !playbackSource) return
 
-    const url = URL.createObjectURL(file)
-
-    if (isVideo && videoRef.current) {
-      videoRef.current.src = url
-      videoRef.current.load()
-      videoRef.current.currentTime = 0
-    } else if (isAudio && audioRef.current) {
-      audioRef.current.src = url
-      audioRef.current.load()
-      audioRef.current.currentTime = 0
-    }
+    const url = URL.createObjectURL(playbackSource)
+    mediaElement.src = url
+    mediaElement.load()
+    mediaElement.currentTime = 0
 
     setCurrentTime(0)
     setPlaying(false)
 
     return () => {
+      mediaElement.removeAttribute('src')
+      mediaElement.load()
       URL.revokeObjectURL(url)
     }
-  }, [file, isVideo, isAudio, setCurrentTime, setPlaying])
+  }, [playbackSource, isVideo, isAudio, setCurrentTime, setPlaying])
 
   // 再生状態の同期
   useEffect(() => {
@@ -94,9 +98,7 @@ export const MediaPlayer = () => {
     }
   }
 
-  const handleDurationChange = (
-    e: React.SyntheticEvent<HTMLMediaElement>,
-  ) => {
+  const handleDurationChange = (e: React.SyntheticEvent<HTMLMediaElement>) => {
     setDuration(e.currentTarget.duration || 0)
   }
 
@@ -151,9 +153,14 @@ export const MediaPlayer = () => {
         <div className="flex items-center gap-4">
           <button
             onClick={togglePlayPause}
-            className="px-4 py-2 bg-primary-variant text-primary-content rounded hover:bg-primary-variant/80"
+            disabled={!playbackSource}
+            className="px-4 py-2 bg-primary-variant text-primary-content rounded hover:bg-primary-variant/80 disabled:opacity-50"
           >
-            {isPlaying ? '⏸ 一時停止' : '▶ 再生'}
+            {!playbackSource
+              ? '音声を準備中…'
+              : isPlaying
+                ? '⏸ 一時停止'
+                : '▶ 再生'}
           </button>
 
           <div className="text-sm">

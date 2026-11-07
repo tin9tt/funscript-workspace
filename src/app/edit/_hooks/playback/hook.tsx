@@ -43,6 +43,8 @@ export const usePlayback = () => {
     isPlaying: state.isPlaying,
     currentTime: state.currentTime,
     pendingSeek: state.pendingSeek,
+    playbackSource: state.playbackSource,
+    audioAnalysis: state.audioAnalysis,
     loadFile,
     setPlaying,
     setCurrentTime,
