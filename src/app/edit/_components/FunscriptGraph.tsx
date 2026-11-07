@@ -645,7 +645,11 @@ export const FunscriptGraph = ({
   // スペクトラム背景を描画 — バッファ再利用・ImageData 一括書き込みで高速化
   // spectrogramViewportTimeRange を使用し、ズーム操作中は旧スケールを維持（デバウンス後に更新）
   useEffect(() => {
-    if (displayMode !== 'spectrum') return
+    if (displayMode !== 'spectrum') {
+      // Canvas は波形と共用なので、再表示時に前回の絵を再利用しない
+      lastSpectrogramStateRef.current = null
+      return
+    }
     if (!decodedAudioData || duration === 0) return
 
     const canvas = waveformCanvasRef.current
