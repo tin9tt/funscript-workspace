@@ -1,11 +1,12 @@
 'use client'
 
 import { usePlayback } from '../_hooks/playback'
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 export const MediaPlayer = () => {
   const { file, isPlaying, currentTime, pendingSeek, setCurrentTime, setPlaying, clearSeek } =
     usePlayback()
+  const [duration, setDuration] = useState(0)
   const videoRef = useRef<HTMLVideoElement>(null)
   const audioRef = useRef<HTMLAudioElement>(null)
 
@@ -93,6 +94,12 @@ export const MediaPlayer = () => {
     }
   }
 
+  const handleDurationChange = (
+    e: React.SyntheticEvent<HTMLMediaElement>,
+  ) => {
+    setDuration(e.currentTarget.duration || 0)
+  }
+
   const handleEnded = () => {
     setPlaying(false)
   }
@@ -118,10 +125,6 @@ export const MediaPlayer = () => {
     )
   }
 
-  const duration = isVideo
-    ? videoRef.current?.duration || 0
-    : audioRef.current?.duration || 0
-
   return (
     <div className="space-y-4">
       {/* メディア要素 */}
@@ -130,6 +133,7 @@ export const MediaPlayer = () => {
           ref={videoRef}
           className="w-full max-h-[760px] rounded-lg"
           onTimeUpdate={handleTimeUpdate}
+          onDurationChange={handleDurationChange}
           onEnded={handleEnded}
         />
       )}
@@ -137,6 +141,7 @@ export const MediaPlayer = () => {
         <audio
           ref={audioRef}
           onTimeUpdate={handleTimeUpdate}
+          onDurationChange={handleDurationChange}
           onEnded={handleEnded}
         />
       )}
