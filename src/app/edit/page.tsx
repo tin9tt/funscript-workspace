@@ -83,6 +83,13 @@ export default function EditPage() {
         {/* 操作ガイド */}
         <div className="p-4 rounded-lg text-sm space-y-2">
           <h3 className="font-semibold">操作方法</h3>
+          <ul className="list-disc list-inside">
+            <li>Ctrl/Cmd + V: 貼り付け（再生中も使用可能）</li>
+            <li>
+              Ctrl/Cmd + Shift + V:
+              終端をシーク位置に合わせて貼り付け（再生中も使用可能）
+            </li>
+          </ul>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
               <p className="font-medium">作成モード（再生中）</p>
@@ -100,10 +107,6 @@ export default function EditPage() {
                 <li>スクロール / J/K: 上下移動</li>
                 <li>Alt + スクロール / J/K: 拡大/縮小</li>
                 <li>Ctrl/Cmd + C: 連続選択した点をコピー</li>
-                <li>Ctrl/Cmd + V: 貼り付け</li>
-                <li>
-                  Ctrl/Cmd + Shift + V: 終端をシーク位置に合わせて貼り付け
-                </li>
                 <li>Delete / Backspace: 削除</li>
               </ul>
             </div>

@@ -83,6 +83,23 @@ beforeEach(() => {
 })
 
 describe('range paste shortcuts', () => {
+  it.each([false, true])(
+    'pastes during playback (align end: %s)',
+    (alignEnd) => {
+      render([0, 1])
+      press('c')
+      render([], true, 1200)
+      const event = press('v', alignEnd)
+
+      expect(addActions).toHaveBeenCalledWith([
+        { at: alignEnd ? 1000 : 1200, pos: 20 },
+        { at: alignEnd ? 1200 : 1400, pos: 80 },
+      ])
+      expect(setPlaying).not.toHaveBeenCalled()
+      expect(event.preventDefault).toHaveBeenCalled()
+    },
+  )
+
   it('aligns the copied end to the seek position regardless of selection', () => {
     render([0, 1])
     press('c')

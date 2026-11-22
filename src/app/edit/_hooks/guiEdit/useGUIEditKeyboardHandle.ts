@@ -190,7 +190,6 @@ export const useGUIEditKeyboardHandle = ({
 
       // Shift付きはコピー範囲の終端をシーク位置に合わせる
       if (isCtrlOrCmd && key === 'v') {
-        if (isPlaying) return
         if (pasteCopied(e.shiftKey)) {
           e.preventDefault()
         }
