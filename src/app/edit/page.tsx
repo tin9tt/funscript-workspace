@@ -83,12 +83,16 @@ export default function EditPage() {
         {/* 操作ガイド */}
         <div className="p-4 rounded-lg text-sm space-y-2">
           <h3 className="font-semibold">操作方法</h3>
+          <p>以下の操作はフォーカス位置にかかわらず使用できます。</p>
           <ul className="list-disc list-inside">
+            <li>スペース: 再生 / 停止</li>
             <li>Ctrl/Cmd + V: 貼り付け（再生中も使用可能）</li>
             <li>
               Ctrl/Cmd + Shift + V:
               終端をシーク位置に合わせて貼り付け（再生中も使用可能）
             </li>
+            <li>Ctrl/Cmd + Z: 元に戻す</li>
+            <li>Ctrl/Cmd + Shift + Z: やり直す</li>
           </ul>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>

@@ -23,23 +23,31 @@ const undo = jest.fn()
 const redo = jest.fn()
 const setPlaying = jest.fn()
 const updateSelectedFromBase = jest.fn()
+const addEventListener = jest.fn((type: string, listener: typeof keyDown) => {
+  if (type === 'keydown') keyDown = listener
+})
 let keyDown: (event: KeyboardEvent) => void
 
 const render = (
   selectedIndices: number[],
   isPlaying = false,
   currentTime = 1000,
+  playbackSource: Blob | null = new Blob(),
 ) => {
   jest.mocked(usePlayback).mockReturnValue({
     isPlaying,
     currentTime,
     setPlaying,
-    playbackSource: new Blob(),
+    playbackSource,
   } as unknown as ReturnType<typeof usePlayback>)
   useGUIEditKeyboardHandle({ actions, selectedIndices, updateSelectedFromBase })
 }
 
-const press = (key: string, shiftKey = false) => {
+const press = (
+  key: string,
+  shiftKey = false,
+  options: Partial<KeyboardEvent> = {},
+) => {
   const event = {
     key,
     ctrlKey: true,
@@ -47,6 +55,8 @@ const press = (key: string, shiftKey = false) => {
     shiftKey,
     target: null,
     preventDefault: jest.fn(),
+    stopPropagation: jest.fn(),
+    ...options,
   } as unknown as KeyboardEvent
   keyDown(event)
   return event
@@ -61,9 +71,7 @@ beforeEach(() => {
     Object.defineProperty(globalThis, 'window', {
       configurable: true,
       value: {
-        addEventListener: (type: string, listener: typeof keyDown) => {
-          if (type === 'keydown') keyDown = listener
-        },
+        addEventListener,
       },
     })
     effect()
@@ -80,6 +88,91 @@ beforeEach(() => {
   jest
     .mocked(useSelect)
     .mockReturnValue({ setSelected } as unknown as ReturnType<typeof useSelect>)
+})
+
+describe('global editor shortcuts', () => {
+  const targets = ['INPUT', 'TEXTAREA', 'SELECT', 'BUTTON', 'VIDEO', 'DIV'].map(
+    (tagName) =>
+      ({
+        tagName,
+        isContentEditable: tagName === 'DIV',
+        closest: () => null,
+      }) as unknown as HTMLElement,
+  )
+
+  it.each(['ctrlKey', 'metaKey'] as const)(
+    'handles paste and history with %s regardless of focus',
+    (modifier) => {
+      render([0, 1])
+      press('c')
+      render([], true)
+
+      for (const target of targets) {
+        for (const [key, shift] of [
+          ['v', false],
+          ['v', true],
+          ['z', false],
+          ['z', true],
+        ] as const) {
+          const event = press(key, shift, {
+            target,
+            ctrlKey: modifier === 'ctrlKey',
+            metaKey: modifier === 'metaKey',
+          })
+          expect(event.preventDefault).toHaveBeenCalled()
+          expect(event.stopPropagation).toHaveBeenCalled()
+        }
+      }
+
+      expect(addActions).toHaveBeenCalledTimes(targets.length * 2)
+      expect(undo).toHaveBeenCalledTimes(targets.length)
+      expect(redo).toHaveBeenCalledTimes(targets.length)
+      expect(addEventListener).toHaveBeenCalledWith(
+        'keydown',
+        expect.any(Function),
+        true,
+      )
+    },
+  )
+
+  it('toggles playback once per Space press regardless of focus', () => {
+    for (const target of targets) {
+      for (const isPlaying of [false, true]) {
+        render([], isPlaying)
+        const options = { target, ctrlKey: false, metaKey: false }
+        const event = press(' ', false, options)
+        expect(setPlaying).toHaveBeenLastCalledWith(!isPlaying)
+        expect(event.preventDefault).toHaveBeenCalled()
+        expect(event.stopPropagation).toHaveBeenCalled()
+        press(' ', false, { ...options, repeat: true })
+      }
+    }
+    expect(setPlaying).toHaveBeenCalledTimes(targets.length * 2)
+  })
+
+  it('does not start playback before media is ready', () => {
+    render([], false, 0, null)
+    press(' ', false, { ctrlKey: false, metaKey: false })
+    expect(setPlaying).not.toHaveBeenCalled()
+  })
+
+  it('keeps native text editing for other keys and IME composition', () => {
+    render([0, 1])
+    const copy = press('c', false, { target: targets[0] })
+    expect(copy.preventDefault).not.toHaveBeenCalled()
+    render([])
+    press('v')
+    expect(addActions).not.toHaveBeenCalled()
+
+    const composing = press(' ', false, {
+      target: targets[0],
+      ctrlKey: false,
+      metaKey: false,
+      isComposing: true,
+    })
+    expect(composing.preventDefault).not.toHaveBeenCalled()
+    expect(setPlaying).not.toHaveBeenCalled()
+  })
 })
 
 describe('range paste shortcuts', () => {

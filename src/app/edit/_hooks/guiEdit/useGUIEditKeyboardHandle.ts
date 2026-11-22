@@ -24,7 +24,7 @@ export const useGUIEditKeyboardHandle = ({
   actions,
   selectedIndices,
 }: UseGUIEditKeyboardHandleParams) => {
-  const { isPlaying, currentTime } = usePlayback()
+  const { isPlaying, currentTime, playbackSource, setPlaying } = usePlayback()
   const { addActions, deleteActions, undo, redo } = useActions(null)
   const { clearSelected, setSelected } = useSelect()
   const copiedActionsRef = useRef<FunscriptAction[] | null>(null)
@@ -148,9 +148,42 @@ export const useGUIEditKeyboardHandle = ({
   // キーボードによる編集操作
   const handleKeyDown = useCallback(
     (e: KeyboardEvent) => {
+      if (e.isComposing) return
+
       const key = e.key.toLowerCase()
-      const isMac = navigator.platform.toLowerCase().includes('mac')
-      const isCtrlOrCmd = isMac ? e.metaKey : e.ctrlKey
+      const isCtrlOrCmd = e.ctrlKey || e.metaKey
+
+      // フォーカス先の標準操作より優先するショートカット
+      if (key === ' ' && !isCtrlOrCmd && !e.altKey) {
+        e.preventDefault()
+        e.stopPropagation()
+        if (!e.repeat && playbackSource) setPlaying(!isPlaying)
+        return
+      }
+
+      if (isCtrlOrCmd && key === 'z') {
+        e.preventDefault()
+        e.stopPropagation()
+        if (e.shiftKey) redo()
+        else undo()
+        return
+      }
+
+      if (isCtrlOrCmd && key === 'y') {
+        e.preventDefault()
+        e.stopPropagation()
+        redo()
+        return
+      }
+
+      // Shift付きはコピー範囲の終端をシーク位置に合わせる
+      if (isCtrlOrCmd && key === 'v') {
+        e.preventDefault()
+        e.stopPropagation()
+        pasteCopied(e.shiftKey)
+        return
+      }
+
       const target = e.target as HTMLElement | null
       const isEditableTarget =
         target !== null &&
@@ -162,35 +195,9 @@ export const useGUIEditKeyboardHandle = ({
 
       if (isEditableTarget) return
 
-      // Undo: Ctrl+Z (Win) or Cmd+Z (Mac)
-      if (isCtrlOrCmd && key === 'z' && !e.shiftKey) {
-        e.preventDefault()
-        undo()
-        return
-      }
-
-      // Redo: Ctrl+Y (Win) or Cmd+Shift+Z (Mac)
-      if (
-        isMac
-          ? isCtrlOrCmd && e.shiftKey && key === 'z'
-          : isCtrlOrCmd && key === 'y'
-      ) {
-        e.preventDefault()
-        redo()
-        return
-      }
-
-      // Copy: Ctrl+C (Win) or Cmd+C (Mac)
+      // Copy: Ctrl+C or Cmd+C
       if (isCtrlOrCmd && key === 'c') {
         if (copySelected()) {
-          e.preventDefault()
-        }
-        return
-      }
-
-      // Shift付きはコピー範囲の終端をシーク位置に合わせる
-      if (isCtrlOrCmd && key === 'v') {
-        if (pasteCopied(e.shiftKey)) {
           e.preventDefault()
         }
         return
@@ -221,6 +228,8 @@ export const useGUIEditKeyboardHandle = ({
     },
     [
       isPlaying,
+      playbackSource,
+      setPlaying,
       selectedIndices,
       moveSelected,
       deleteActions,
@@ -260,11 +269,11 @@ export const useGUIEditKeyboardHandle = ({
 
   // イベントリスナーを登録
   useEffect(() => {
-    window.addEventListener('keydown', handleKeyDown)
+    window.addEventListener('keydown', handleKeyDown, true)
     window.addEventListener('wheel', handleWheel, { passive: false })
 
     return () => {
-      window.removeEventListener('keydown', handleKeyDown)
+      window.removeEventListener('keydown', handleKeyDown, true)
       window.removeEventListener('wheel', handleWheel)
     }
   }, [handleKeyDown, handleWheel])
