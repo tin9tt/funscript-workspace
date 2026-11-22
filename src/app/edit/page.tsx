@@ -101,6 +101,9 @@ export default function EditPage() {
                 <li>Alt + スクロール / J/K: 拡大/縮小</li>
                 <li>Ctrl/Cmd + C: 連続選択した点をコピー</li>
                 <li>Ctrl/Cmd + V: 貼り付け</li>
+                <li>
+                  Ctrl/Cmd + Shift + V: 終端をシーク位置に合わせて貼り付け
+                </li>
                 <li>Delete / Backspace: 削除</li>
               </ul>
             </div>

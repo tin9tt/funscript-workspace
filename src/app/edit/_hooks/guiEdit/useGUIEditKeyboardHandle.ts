@@ -82,61 +82,68 @@ export const useGUIEditKeyboardHandle = ({
     return true
   }, [selectedIndices, actions])
 
-  const pasteCopied = useCallback(() => {
-    const copiedActions = copiedActionsRef.current
-    if (!copiedActions || copiedActions.length === 0) return false
+  const pasteCopied = useCallback(
+    (alignEndToSeek: boolean) => {
+      const copiedActions = copiedActionsRef.current
+      if (!copiedActions || copiedActions.length === 0) return false
 
-    const sortedSelectedIndices = [...selectedIndices].sort((a, b) => a - b)
-    const isContinuousSelection =
-      sortedSelectedIndices.length > 1 &&
-      sortedSelectedIndices.every(
-        (index, i) => i === 0 || index === sortedSelectedIndices[i - 1] + 1,
+      const sortedSelectedIndices = [...selectedIndices].sort((a, b) => a - b)
+      const isContinuousSelection =
+        sortedSelectedIndices.length > 1 &&
+        sortedSelectedIndices.every(
+          (index, i) => i === 0 || index === sortedSelectedIndices[i - 1] + 1,
+        )
+
+      const selectedPasteAnchorAt =
+        sortedSelectedIndices.length === 1
+          ? (actions[sortedSelectedIndices[0]]?.at ?? null)
+          : isContinuousSelection
+            ? (actions[sortedSelectedIndices[sortedSelectedIndices.length - 1]]
+                ?.at ?? null)
+            : null
+      const pasteStartAt = alignEndToSeek
+        ? currentTime - copiedActions[copiedActions.length - 1].at
+        : (selectedPasteAnchorAt ?? currentTime)
+      const selectedAnchorAction =
+        sortedSelectedIndices.length === 1
+          ? (actions[sortedSelectedIndices[0]] ?? null)
+          : isContinuousSelection
+            ? (actions[
+                sortedSelectedIndices[sortedSelectedIndices.length - 1]
+              ] ?? null)
+            : null
+      const shouldMergeStartPoint =
+        !alignEndToSeek &&
+        selectedAnchorAction !== null &&
+        copiedActions.length > 0 &&
+        copiedActions[0].pos === selectedAnchorAction.pos
+      const sourceActions = shouldMergeStartPoint
+        ? copiedActions.slice(1)
+        : copiedActions
+
+      if (sourceActions.length === 0) return false
+
+      const pastedActions = sourceActions.map((action) => ({
+        at: Math.max(0, Math.round(pasteStartAt + action.at)),
+        pos: action.pos,
+      }))
+
+      const pastedActionSet = new Set(pastedActions)
+      const projectedActions = [...actions, ...pastedActions].sort(
+        (a, b) => a.at - b.at,
       )
+      const pastedIndices = projectedActions
+        .map((action, index) => ({ action, index }))
+        .filter(({ action }) => pastedActionSet.has(action))
+        .map(({ index }) => index)
 
-    const selectedPasteAnchorAt =
-      sortedSelectedIndices.length === 1
-        ? (actions[sortedSelectedIndices[0]]?.at ?? null)
-        : isContinuousSelection
-          ? (actions[sortedSelectedIndices[sortedSelectedIndices.length - 1]]
-              ?.at ?? null)
-          : null
-    const pasteStartAt = selectedPasteAnchorAt ?? currentTime
-    const selectedAnchorAction =
-      sortedSelectedIndices.length === 1
-        ? (actions[sortedSelectedIndices[0]] ?? null)
-        : isContinuousSelection
-          ? (actions[sortedSelectedIndices[sortedSelectedIndices.length - 1]] ??
-            null)
-          : null
-    const shouldMergeStartPoint =
-      selectedAnchorAction !== null &&
-      copiedActions.length > 0 &&
-      copiedActions[0].pos === selectedAnchorAction.pos
-    const sourceActions = shouldMergeStartPoint
-      ? copiedActions.slice(1)
-      : copiedActions
+      addActions(pastedActions)
+      setSelected(pastedIndices)
 
-    if (sourceActions.length === 0) return false
-
-    const pastedActions = sourceActions.map((action) => ({
-      at: Math.max(0, Math.round(pasteStartAt + action.at)),
-      pos: action.pos,
-    }))
-
-    const pastedActionSet = new Set(pastedActions)
-    const projectedActions = [...actions, ...pastedActions].sort(
-      (a, b) => a.at - b.at,
-    )
-    const pastedIndices = projectedActions
-      .map((action, index) => ({ action, index }))
-      .filter(({ action }) => pastedActionSet.has(action))
-      .map(({ index }) => index)
-
-    addActions(pastedActions)
-    setSelected(pastedIndices)
-
-    return true
-  }, [addActions, currentTime, selectedIndices, actions, setSelected])
+      return true
+    },
+    [addActions, currentTime, selectedIndices, actions, setSelected],
+  )
 
   // キーボードによる編集操作
   const handleKeyDown = useCallback(
@@ -181,10 +188,10 @@ export const useGUIEditKeyboardHandle = ({
         return
       }
 
-      // Paste: Ctrl+V (Win) or Cmd+V (Mac)
+      // Shift付きはコピー範囲の終端をシーク位置に合わせる
       if (isCtrlOrCmd && key === 'v') {
         if (isPlaying) return
-        if (pasteCopied()) {
+        if (pasteCopied(e.shiftKey)) {
           e.preventDefault()
         }
         return
