@@ -29,8 +29,7 @@ type InboundMessage =
 
 let isRunning = false
 let resolveAck:
-  | ((result: { success: boolean; timestamp: number }) => void)
-  | null = null
+  ((result: { success: boolean; timestamp: number }) => void) | null = null
 
 let lastSentTimestamp = 0
 let lastSentDuration = 0

@@ -25,7 +25,10 @@ const SE_MAX_ALPHA = 0.9
 
 const LUT_SIZE = 4096
 
-type ColorStops = readonly { at: number; rgb: readonly [number, number, number] }[]
+type ColorStops = readonly {
+  at: number
+  rgb: readonly [number, number, number]
+}[]
 
 const buildColorLut = (stops: ColorStops) => {
   const lut = new Uint8Array(LUT_SIZE * 3)

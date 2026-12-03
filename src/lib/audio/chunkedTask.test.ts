@@ -1,6 +1,9 @@
 import { runChunkedTask, type ChunkedTask } from './chunkedTask'
 
-function* countTo(limit: number, counter: { value: number }): ChunkedTask<number> {
+function* countTo(
+  limit: number,
+  counter: { value: number },
+): ChunkedTask<number> {
   for (let i = 0; i < limit; i++) {
     counter.value++
     yield
@@ -10,7 +13,9 @@ function* countTo(limit: number, counter: { value: number }): ChunkedTask<number
 
 describe('runChunkedTask', () => {
   it('runs the task to its result', async () => {
-    await expect(runChunkedTask(countTo(1000, { value: 0 }))).resolves.toBe(1000)
+    await expect(runChunkedTask(countTo(1000, { value: 0 }))).resolves.toBe(
+      1000,
+    )
   })
 
   it('stops computing once aborted', async () => {

@@ -72,8 +72,17 @@ describe('equalizeIntervalsPreservingExtremeInRange', () => {
   })
 
   test('keeps actions outside the range untouched', () => {
-    const actions = actionsOf([[-100, 50], ...withBottomHold.map((a): [number, number] => [a.at, a.pos]), [3000, 50]])
-    const result = equalizeIntervalsPreservingExtremeInRange(actions, 1, 6, 'bottom')
+    const actions = actionsOf([
+      [-100, 50],
+      ...withBottomHold.map((a): [number, number] => [a.at, a.pos]),
+      [3000, 50],
+    ])
+    const result = equalizeIntervalsPreservingExtremeInRange(
+      actions,
+      1,
+      6,
+      'bottom',
+    )
     expect(result?.[0]).toEqual({ at: -100, pos: 50 })
     expect(result?.[result.length - 1]).toEqual({ at: 3000, pos: 50 })
     expect(result).toHaveLength(8)

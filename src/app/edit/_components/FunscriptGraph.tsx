@@ -218,33 +218,32 @@ export const FunscriptGraph = ({
     [canChangeUpDownRatio, edit],
   )
 
-  const handleWheel = useCallback(
-    (e: React.WheelEvent<HTMLCanvasElement>) => {
-      if (!e.ctrlKey && !e.metaKey) return
-      e.preventDefault()
-      const direction = e.deltaY > 0 ? 1 : -1
-      setViewportTimeRange((prev) => {
-        const next = clamp(
-          prev * Math.pow(VIEWPORT_ZOOM_FACTOR, direction),
-          VIEWPORT_TIME_RANGE_MIN,
-          VIEWPORT_TIME_RANGE_MAX,
-        )
-        // Debounce the heavy FFT recompute; graph overlay updates immediately via viewportTimeRange.
-        if (zoomDebounceRef.current !== null) clearTimeout(zoomDebounceRef.current)
-        zoomDebounceRef.current = setTimeout(() => {
-          setSpectrogramViewportTimeRange(next)
-          zoomDebounceRef.current = null
-        }, 150)
-        return next
-      })
-    },
-    [],
-  )
+  const handleWheel = useCallback((e: React.WheelEvent<HTMLCanvasElement>) => {
+    if (!e.ctrlKey && !e.metaKey) return
+    e.preventDefault()
+    const direction = e.deltaY > 0 ? 1 : -1
+    setViewportTimeRange((prev) => {
+      const next = clamp(
+        prev * Math.pow(VIEWPORT_ZOOM_FACTOR, direction),
+        VIEWPORT_TIME_RANGE_MIN,
+        VIEWPORT_TIME_RANGE_MAX,
+      )
+      // Debounce the heavy FFT recompute; graph overlay updates immediately via viewportTimeRange.
+      if (zoomDebounceRef.current !== null)
+        clearTimeout(zoomDebounceRef.current)
+      zoomDebounceRef.current = setTimeout(() => {
+        setSpectrogramViewportTimeRange(next)
+        zoomDebounceRef.current = null
+      }, 150)
+      return next
+    })
+  }, [])
 
   // Clean up debounce timer on unmount.
   useEffect(() => {
     return () => {
-      if (zoomDebounceRef.current !== null) clearTimeout(zoomDebounceRef.current)
+      if (zoomDebounceRef.current !== null)
+        clearTimeout(zoomDebounceRef.current)
     }
   }, [])
 
@@ -329,7 +328,9 @@ export const FunscriptGraph = ({
     const viewDuration = spectrogramViewportTimeRange * 2
     // 通常音声・SE はメイン音源と同じ時間軸・サンプルレートを持つ
     const mainPcm =
-      layers.kind === 'main' ? layers.main.pcm : (layers.normal ?? layers.se)!.pcm
+      layers.kind === 'main'
+        ? layers.main.pcm
+        : (layers.normal ?? layers.se)!.pcm
     const sampleRate = mainPcm.sampleRate
     const audioDurationSec = mainPcm.duration
 
@@ -403,19 +404,29 @@ export const FunscriptGraph = ({
       }
       if (layers.kind === 'main') {
         rowPowers(layers.main, null, mainPowers, sePowers)
-        paintSpectrogramColumn(columnImageData.data, columnPixelWidth, rowCount, {
-          kind: 'main',
-          main: mainPowers,
-        })
+        paintSpectrogramColumn(
+          columnImageData.data,
+          columnPixelWidth,
+          rowCount,
+          {
+            kind: 'main',
+            main: mainPowers,
+          },
+        )
       } else {
         const { normal, se } = layers
         if (normal) rowPowers(normal, se, normalPowers, sePowers)
         else if (se) rowPowers(se, null, sePowers, normalPowers)
-        paintSpectrogramColumn(columnImageData.data, columnPixelWidth, rowCount, {
-          kind: 'separated',
-          normal: normal ? normalPowers : null,
-          se: se ? sePowers : null,
-        })
+        paintSpectrogramColumn(
+          columnImageData.data,
+          columnPixelWidth,
+          rowCount,
+          {
+            kind: 'separated',
+            normal: normal ? normalPowers : null,
+            se: se ? sePowers : null,
+          },
+        )
       }
       ctx.putImageData(columnImageData, x, 0)
     }

@@ -20,9 +20,7 @@ const lastAt = (group: TurningGroup): number =>
  * 単調に移動している途中の点は捨て、端点と折り返し点の停留は開始点と終了点を残す。
  * 返すグループ列は上下が厳密に交互になる。
  */
-const extractTurningGroups = (
-  actions: FunscriptAction[],
-): TurningGroup[] => {
+const extractTurningGroups = (actions: FunscriptAction[]): TurningGroup[] => {
   const runs: FunscriptAction[][] = []
   actions.forEach((action) => {
     const lastRun = runs[runs.length - 1]
@@ -149,16 +147,20 @@ export const changeUpDownRatioInRange = (
 ): FunscriptAction[] | null => {
   if (upRatio <= 0 || downRatio <= 0) return null
 
-  return transformTurningGroupsInRange(actions, startIndex, endIndex, (groups) =>
-    groups.map((group, index) => {
-      const prev = groups[index - 1]
-      const next = groups[index + 1]
-      if (index % 2 === 0 || !next) return group
+  return transformTurningGroupsInRange(
+    actions,
+    startIndex,
+    endIndex,
+    (groups) =>
+      groups.map((group, index) => {
+        const prev = groups[index - 1]
+        const next = groups[index + 1]
+        if (index % 2 === 0 || !next) return group
 
-      const isUpFirst = group.pos > prev.pos
-      return isUpFirst
-        ? placeBetween(group, prev, next, upRatio, downRatio)
-        : placeBetween(group, prev, next, downRatio, upRatio)
-    }),
+        const isUpFirst = group.pos > prev.pos
+        return isUpFirst
+          ? placeBetween(group, prev, next, upRatio, downRatio)
+          : placeBetween(group, prev, next, downRatio, upRatio)
+      }),
   )
 }

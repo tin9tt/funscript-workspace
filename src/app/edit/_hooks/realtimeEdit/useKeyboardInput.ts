@@ -14,11 +14,7 @@ type KeyInputState =
 
 // 状態を表す文字列型
 export type InputStateType =
-  | 'none'
-  | 'j-pressed'
-  | 'k-pressed'
-  | 'j-and-k-j-first'
-  | 'j-and-k-k-first'
+  'none' | 'j-pressed' | 'k-pressed' | 'j-and-k-j-first' | 'j-and-k-k-first'
 
 interface UseKeyboardInputOptions {
   isPlaying: boolean

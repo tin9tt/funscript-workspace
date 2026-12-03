@@ -67,9 +67,7 @@ describe('paintSpectrogramColumn', () => {
     expect(isWarm(paint({ kind: 'separated', normal: null, se: -30 }))).toBe(
       true,
     )
-    expect(isWarm(paint({ kind: 'separated', normal: -5, se: -30 }))).toBe(
-      true,
-    )
+    expect(isWarm(paint({ kind: 'separated', normal: -5, se: -30 }))).toBe(true)
   })
 
   it('makes SE opacity depend on the SE level, not on the normal audio', () => {
