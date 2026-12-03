@@ -7,6 +7,7 @@ import {
   changeUpDownRatioInRange,
   equalizeIntervalsPreservingExtremeInRange,
   findExtremeParity,
+  type PreservedExtreme,
 } from './turningGroups'
 
 export interface ActionsState {
