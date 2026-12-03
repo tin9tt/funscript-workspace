@@ -2,6 +2,12 @@
 
 import { createContext, ReactNode, useReducer } from 'react'
 import { FunscriptAction } from '@/lib/funscript'
+import {
+  assertStrictlyIncreasing,
+  changeUpDownRatioInRange,
+  equalizeIntervalsPreservingExtremeInRange,
+  findExtremeParity,
+} from './turningGroups'
 
 export interface ActionsState {
   actions: FunscriptAction[]
@@ -227,20 +233,6 @@ const reduceFrequencyInRange = (
   ]
 }
 
-type PreservedExtreme = 'bottom' | 'top'
-
-const findExtremeParity = (
-  actions: FunscriptAction[],
-  extreme: PreservedExtreme,
-): number => {
-  if (actions.length < 2) return 0
-  const bottomParity = actions[0].pos <= actions[1].pos ? 0 : 1
-  return extreme === 'bottom' ? bottomParity : 1 - bottomParity
-}
-
-const assertStrictlyIncreasing = (actions: FunscriptAction[]): boolean =>
-  actions.every((action, i) => i === 0 || actions[i - 1].at < action.at)
-
 const findEndIndexAtOrBefore = (
   actions: FunscriptAction[],
   startIndex: number,
@@ -334,123 +326,6 @@ const reduceFrequencyPreservingExtremeInRange = (
       }
     },
   )
-
-  if (!assertStrictlyIncreasing(replacement)) return null
-
-  return [
-    ...simplifiedActions.slice(0, startIndex),
-    ...replacement,
-    ...simplifiedActions.slice(simplifiedEndIndex + 1),
-  ]
-}
-
-const equalizeIntervalsPreservingExtremeInRange = (
-  actions: FunscriptAction[],
-  startIndex: number,
-  endIndex: number,
-  extreme: PreservedExtreme,
-): FunscriptAction[] | null => {
-  const simplifiedActions = simplifyAlternatingInRange(
-    actions,
-    startIndex,
-    endIndex,
-  )
-  if (!simplifiedActions) return null
-
-  const simplifiedEndIndex = findEndIndexAtOrBefore(
-    simplifiedActions,
-    startIndex,
-    actions[endIndex].at,
-  )
-
-  if (simplifiedEndIndex <= startIndex) return null
-
-  const selectedActions = simplifiedActions.slice(
-    startIndex,
-    simplifiedEndIndex + 1,
-  )
-  const extremeParity = findExtremeParity(selectedActions, extreme)
-  const replacement = selectedActions.map((action, index) => {
-    if (index % 2 === extremeParity) return action
-
-    const prevExtreme = selectedActions[index - 1]
-    const nextExtreme = selectedActions[index + 1]
-    if (
-      !prevExtreme ||
-      !nextExtreme ||
-      (index - 1) % 2 !== extremeParity ||
-      (index + 1) % 2 !== extremeParity
-    ) {
-      return action
-    }
-
-    return {
-      ...action,
-      at: Math.round((prevExtreme.at + nextExtreme.at) / 2),
-    }
-  })
-
-  if (!assertStrictlyIncreasing(replacement)) return null
-
-  return [
-    ...simplifiedActions.slice(0, startIndex),
-    ...replacement,
-    ...simplifiedActions.slice(simplifiedEndIndex + 1),
-  ]
-}
-
-/**
- * 選択範囲内の上下交互アクションについて、上り時間と下り時間の比率を変更する。
- * 先頭と同じ側の山（または谷）の時刻を固定し、その間にある反対側の点を
- * upRatio:downRatio で内分する位置へ移動する。
- */
-const changeUpDownRatioInRange = (
-  actions: FunscriptAction[],
-  startIndex: number,
-  endIndex: number,
-  upRatio: number,
-  downRatio: number,
-): FunscriptAction[] | null => {
-  if (upRatio <= 0 || downRatio <= 0) return null
-
-  const simplifiedActions = simplifyAlternatingInRange(
-    actions,
-    startIndex,
-    endIndex,
-  )
-  if (!simplifiedActions) return null
-
-  const simplifiedEndIndex = findEndIndexAtOrBefore(
-    simplifiedActions,
-    startIndex,
-    actions[endIndex].at,
-  )
-
-  if (simplifiedEndIndex <= startIndex) return null
-
-  const selectedActions = simplifiedActions.slice(
-    startIndex,
-    simplifiedEndIndex + 1,
-  )
-  const replacement = selectedActions.map((action, index) => {
-    if (index % 2 === 0) return action
-
-    const prevAnchor = selectedActions[index - 1]
-    const nextAnchor = selectedActions[index + 1]
-    if (!nextAnchor) return action
-
-    const isUpFirst = action.pos > prevAnchor.pos
-    const firstRatio = isUpFirst ? upRatio : downRatio
-
-    return {
-      ...action,
-      at: Math.round(
-        prevAnchor.at +
-          ((nextAnchor.at - prevAnchor.at) * firstRatio) /
-            (upRatio + downRatio),
-      ),
-    }
-  })
 
   if (!assertStrictlyIncreasing(replacement)) return null
 
