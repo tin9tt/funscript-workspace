@@ -41,8 +41,17 @@ export const createPcmAudio = (
   }
 }
 
-export const decodePcmAudio = async (file: File): Promise<PcmAudio> => {
-  const audioContext = new AudioContext()
+/**
+ * ファイルを PCM にデコードする。
+ * sampleRate を渡すとブラウザのリサンプラでそのレートに揃えてデコードする。
+ */
+export const decodePcmAudio = async (
+  file: File,
+  sampleRate?: number,
+): Promise<PcmAudio> => {
+  const audioContext = new AudioContext(
+    sampleRate === undefined ? undefined : { sampleRate },
+  )
   try {
     const audioBuffer = await audioContext.decodeAudioData(
       await file.arrayBuffer(),

@@ -5,6 +5,10 @@ export * from './pcm'
 export * from './peaks'
 export * from './wav'
 export * from './spectrogramGrid'
+export * from './resamplePcm'
+export * from './seDifference'
+export * from './seAnalysis'
+export * from './chunkedTask'
 
 /** 波形とスペクトログラムが共有する解析データ。どちらも同じ PCM から作る */
 export interface AudioAnalysis {
