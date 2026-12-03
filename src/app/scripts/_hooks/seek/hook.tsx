@@ -53,6 +53,9 @@ export const useSeekContext = (
     await options?.onSeek?.(currentTime, state.isPlaying)
   }
 
+  const setPlaybackRatePercent = (percent: number) =>
+    dispatch({ kind: 'set-playback-rate', payload: { percent } })
+
   const syncPlayStateOnFinish = () => {
     // make isPlaying flag `false`
     pause()
@@ -72,10 +75,14 @@ export const useSeekContext = (
           ? state[1].currentTime
           : state[2].currentTime
         : state[from].currentTime,
+    playbackRatePercent: state.playbackRatePercent,
+    /** メディア要素やデバイスに渡す倍率 (1 = 等速) */
+    playbackRate: state.playbackRatePercent / 100,
     init,
     play,
     pause,
     seek,
+    setPlaybackRatePercent,
     syncPlayStateOnFinish,
   }
 }

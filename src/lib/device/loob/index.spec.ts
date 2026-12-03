@@ -1,4 +1,8 @@
-import { calculateContinuousBaseCycleDuration, pos } from './index'
+import {
+  calculateContinuousBaseCycleDuration,
+  pos,
+  scriptTimeAt,
+} from './index'
 
 describe('pos', () => {
   it('calculates the position', () => {
@@ -33,5 +37,16 @@ describe('calculateContinuousBaseCycleDuration', () => {
     expect(
       previousVeryLowCycleDuration / calculateContinuousBaseCycleDuration(10),
     ).toBeCloseTo(1 / 2, 1)
+  })
+})
+
+describe('scriptTimeAt', () => {
+  it('advances with elapsed time at normal speed', () => {
+    expect(scriptTimeAt(11_000, 10_000, 5_000, 1)).toBe(6_000)
+  })
+
+  it('scales elapsed time by the playback rate', () => {
+    expect(scriptTimeAt(11_000, 10_000, 5_000, 0.5)).toBe(5_500)
+    expect(scriptTimeAt(11_000, 10_000, 5_000, 2)).toBe(7_000)
   })
 })

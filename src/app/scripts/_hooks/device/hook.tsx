@@ -60,10 +60,22 @@ export const useDeviceContext = () => {
     )
   }
 
-  const play = (playbackStartTime: number, videoCurrentTime: number) => {
+  /**
+   * @param videoCurrentTime milliseconds
+   * @param playbackRate 1 = 等速
+   */
+  const play = (
+    playbackStartTime: number,
+    videoCurrentTime: number,
+    playbackRate: number,
+  ) => {
     Promise.all(
       Object.keys(state.devices.connected).map((key) =>
-        state.devices.connected[key].play(playbackStartTime, videoCurrentTime),
+        state.devices.connected[key].play(
+          playbackStartTime,
+          videoCurrentTime,
+          playbackRate,
+        ),
       ),
     )
   }

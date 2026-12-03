@@ -4,6 +4,7 @@ import { createContext, KeyboardEvent, ReactNode, useReducer } from 'react'
 import { SeekDispatchAction, SeekState, seekStateReducer } from './reducer'
 import clsx from 'clsx'
 import { useSeekContext } from './hook'
+import { DEFAULT_PLAYBACK_RATE_PERCENT } from './playbackRate'
 
 export const defaultSeekState = (): SeekState => {
   return {
@@ -12,6 +13,7 @@ export const defaultSeekState = (): SeekState => {
     seeking: 1,
     1: { currentTime: 0 },
     2: { currentTime: 0 },
+    playbackRatePercent: DEFAULT_PLAYBACK_RATE_PERCENT,
   }
 }
 

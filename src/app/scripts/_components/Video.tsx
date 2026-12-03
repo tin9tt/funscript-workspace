@@ -12,8 +12,17 @@ export const VideoViewer = ({
 }) => {
   const [src, setSrc] = useState<string>()
   const videoRef = useRef<HTMLVideoElement>(null)
-  const { isPlaying, seeking, currentTime, init, play, pause, seek } =
-    useSeekContext(1)
+  const {
+    isPlaying,
+    seeking,
+    currentTime,
+    playbackRate,
+    init,
+    play,
+    pause,
+    seek,
+    setPlaybackRatePercent,
+  } = useSeekContext(1)
 
   useEffect(() => {
     if (!file) {
@@ -27,6 +36,14 @@ export const VideoViewer = ({
     seek(0)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [file])
+
+  // load() で playbackRate が defaultPlaybackRate に戻るので両方に設定する
+  useEffect(() => {
+    const video = videoRef.current
+    if (!video) return
+    video.defaultPlaybackRate = playbackRate
+    video.playbackRate = playbackRate
+  }, [playbackRate, src])
 
   useEffect(() => {
     if (!isPlaying) {
@@ -55,6 +72,10 @@ export const VideoViewer = ({
       onTimeUpdate={(e) => seek(e.currentTarget.currentTime)}
       onPlay={play}
       onPause={pause}
+      // ネイティブコントロールで変えた速度も 10% 刻みに揃えてデバイスと共有する
+      onRateChange={(e) =>
+        setPlaybackRatePercent(e.currentTarget.playbackRate * 100)
+      }
     >
       <source src={src} />
     </video>

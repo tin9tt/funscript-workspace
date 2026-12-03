@@ -41,7 +41,11 @@ export interface LoobI
     pos: number,
     options?: { minApplyFactor?: number },
   ): Promise<boolean>
-  play(playbackStartTime: number, videoCurrentTime: number): Promise<void>
+  play(
+    playbackStartTime: number,
+    videoCurrentTime: number,
+    playbackRate?: number,
+  ): Promise<void>
 }
 
 interface LinearCommandLog {
@@ -237,11 +241,17 @@ export class Loob implements LoobI {
   }
 
   private isPlaying = false
+  /** play / pause ごとに進め、古い再生ループを止める */
+  private playGeneration = 0
   private isContinuousPlaying = false
   private continuousLoopGeneration = 0
   private continuousMotionWorker: Worker | null = null
 
-  async play(playbackStartTime: number, videoCurrentTime: number) {
+  async play(
+    playbackStartTime: number,
+    videoCurrentTime: number,
+    playbackRate: number = 1,
+  ) {
     console.log('Play', this.device?.name)
     if (!this.funscript) {
       console.log('Skip playing: no funscript loaded')
@@ -254,10 +264,20 @@ export class Loob implements LoobI {
     this.isContinuousPlaying = false
     this.continuousLoopGeneration += 1
     this.isPlaying = true
+    this.playGeneration += 1
+    const generation = this.playGeneration
+
+    // スクリプト時刻は経過した実時間に再生速度を掛けて進む
+    const scriptTimeNow = () =>
+      scriptTimeAt(
+        Date.now(),
+        playbackStartTime,
+        videoCurrentTime,
+        playbackRate,
+      )
 
     // 現在時刻に基づいて正しいアクションインデックスを設定
-    const currentTime = Date.now() - playbackStartTime + videoCurrentTime
-    this.syncActionIndex(currentTime)
+    this.syncActionIndex(scriptTimeNow())
 
     console.log(
       'Play %s\n\tScript\n\t\tlength: %d\n\t\tcurrentActionIndex: %d\n\tMedia:\n\t\ttimestamp: %d',
@@ -270,19 +290,27 @@ export class Loob implements LoobI {
     const actions = this.funscript.actions
 
     const playLoop = async () => {
-      while (this.isPlaying && this.funscriptActionIndex < actions.length) {
-        const currentTime = Date.now() - playbackStartTime + videoCurrentTime
+      while (
+        this.isPlaying &&
+        this.playGeneration === generation &&
+        this.funscriptActionIndex < actions.length
+      ) {
+        const currentTime = scriptTimeNow()
         const currentAction = actions[this.funscriptActionIndex]
+        // duration はデバイスが動く実時間 (ミリ秒)
         let duration = 500
         if (this.funscriptActionIndex > 0) {
           const prevAction = actions[this.funscriptActionIndex - 1]
-          duration = currentAction.at - prevAction.at
+          duration = (currentAction.at - prevAction.at) / playbackRate
           const posDiff = Math.abs(currentAction.pos - prevAction.pos)
           duration = Math.max(Loob.minApplyDuration(posDiff), duration)
         }
         // アクションの開始時刻に到達したらコマンド送信し、インデックスを進める
-        if (currentTime >= currentAction.at - duration) {
-          const sent = await this.sendLinearCommand(duration, currentAction.pos)
+        if (currentTime >= currentAction.at - duration * playbackRate) {
+          const sent = await this.sendLinearCommand(
+            Math.round(duration),
+            currentAction.pos,
+          )
           if (sent) {
             this.funscriptActionIndex++
           } else {
@@ -322,6 +350,7 @@ export class Loob implements LoobI {
   async pause() {
     console.log('Pause', this.device?.name)
     this.isPlaying = false
+    this.playGeneration += 1
     this.isContinuousPlaying = false
     this.continuousLoopGeneration += 1
   }
@@ -420,3 +449,13 @@ export const pos = (
   const duration = next.at - prev.at
   return prev.pos + ((next.pos - prev.pos) * (seekTo - prev.at)) / duration
 }
+
+/**
+ * 再生開始からの経過実時間を再生速度で換算したスクリプト時刻 (ミリ秒)
+ */
+export const scriptTimeAt = (
+  now: number,
+  playbackStartTime: number,
+  mediaStartTime: number,
+  playbackRate: number,
+): number => mediaStartTime + (now - playbackStartTime) * playbackRate

@@ -1,9 +1,13 @@
+import { normalizePlaybackRatePercent } from './playbackRate'
+
 export interface SeekState {
   duration: number
   isPlaying: boolean
   seeking: 0 | 1 | 2
   1: { currentTime: number }
   2: { currentTime: number }
+  /** 再生速度 (%)。メディアとデバイスの両方がこの速度で進む */
+  playbackRatePercent: number
 }
 
 export type SeekDispatchAction =
@@ -14,6 +18,7 @@ export type SeekDispatchAction =
       kind: 'seek.from0' | 'seek.from1' | 'seek.from2'
       payload: { currentTime: number }
     }
+  | { kind: 'set-playback-rate'; payload: { percent: number } }
 
 export const seekStateReducer = (
   currState: SeekState,
@@ -44,6 +49,13 @@ export const seekStateReducer = (
         ...currState,
         seeking: 2,
         1: { currentTime: action.payload.currentTime },
+      }
+    case 'set-playback-rate':
+      return {
+        ...currState,
+        playbackRatePercent: normalizePlaybackRatePercent(
+          action.payload.percent,
+        ),
       }
     default:
       return currState

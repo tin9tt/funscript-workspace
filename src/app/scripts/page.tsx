@@ -21,6 +21,7 @@ import { HorizontalRangeSlider, ToggleSwitch } from '../_components/common'
 import { TrackAudio, TrackVideo } from './_hooks/file/reducer'
 import { DeviceControlPanel } from './_components/DeviceControlPanel'
 import { ImageCarousel } from './_components/ImageCarousel'
+import { PlaybackRateSelect } from './_components/PlaybackRateSelect'
 
 const usePersistentOption = () => {
   const STORAGE_KEY = 'funscript-options'
@@ -239,28 +240,40 @@ export default function Scripts() {
   const hasScriptRef = useRef(false)
   const isDeviceSyncEnabledRef = useRef(true)
   const currentTimeRef = useRef(0)
+  const playbackRateRef = useRef(1)
 
-  const { isPlaying, currentTime, duration, play, pause, seek } =
-    useSeekContext(0, {
-      preSeek: async (seekTime, isPlaying) => {
-        if (!hasScriptRef.current || !isDeviceSyncEnabledRef.current) {
-          return
-        }
-        console.log(
-          `Preparing to seek device to ${seekTime} (isPlaying: ${isPlaying})`,
-        )
-        if (isPlaying) device.pause()
-        await device.seek(seekTime)
-        await new Promise((resolve) => setTimeout(resolve, 500))
-      },
-      onSeek: async (seekTime, isPlaying) => {
-        if (!hasScriptRef.current || !isDeviceSyncEnabledRef.current) {
-          return
-        }
-        console.log(`Seeking device to ${seekTime} (isPlaying: ${isPlaying})`)
-        if (isPlaying) device.play(Date.now(), seekTime * 1000)
-      },
-    })
+  const {
+    isPlaying,
+    currentTime,
+    duration,
+    playbackRate,
+    playbackRatePercent,
+    play,
+    pause,
+    seek,
+    setPlaybackRatePercent,
+  } = useSeekContext(0, {
+    preSeek: async (seekTime, isPlaying) => {
+      if (!hasScriptRef.current || !isDeviceSyncEnabledRef.current) {
+        return
+      }
+      console.log(
+        `Preparing to seek device to ${seekTime} (isPlaying: ${isPlaying})`,
+      )
+      if (isPlaying) device.pause()
+      await device.seek(seekTime)
+      await new Promise((resolve) => setTimeout(resolve, 500))
+    },
+    onSeek: async (seekTime, isPlaying) => {
+      if (!hasScriptRef.current || !isDeviceSyncEnabledRef.current) {
+        return
+      }
+      console.log(`Seeking device to ${seekTime} (isPlaying: ${isPlaying})`)
+      if (isPlaying) {
+        device.play(Date.now(), seekTime * 1000, playbackRateRef.current)
+      }
+    },
+  })
 
   const {
     tracks,
@@ -278,6 +291,7 @@ export default function Scripts() {
   const hasScript = Boolean(tracks[0]?.script)
   hasScriptRef.current = hasScript
   currentTimeRef.current = currentTime
+  playbackRateRef.current = playbackRate
 
   // OptionsPane expansion state
   const [isPaneExpanded, setIsPaneExpanded] = useState(false)
@@ -356,7 +370,7 @@ export default function Scripts() {
       await device.seek(currentTime)
       if (wasPlayed) {
         play()
-        device.play(Date.now(), currentTime * 1000)
+        device.play(Date.now(), currentTime * 1000, playbackRateRef.current)
       }
     })
     // Note: This effect should only run with changes to devices or tracks
@@ -368,13 +382,21 @@ export default function Scripts() {
       return
     }
     if (isPlaying && isDeviceSyncEnabled) {
+      // 再生中に速度が変わったら、現在位置から新しい速度で再生し直す
+      device.pause()
       device.seek(currentTimeRef.current)
-      device.play(Date.now(), currentTimeRef.current * 1000)
+      device.play(Date.now(), currentTimeRef.current * 1000, playbackRate)
     } else {
       device.pause()
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isPlaying, hasConnectedDevice, hasScript, isDeviceSyncEnabled])
+  }, [
+    isPlaying,
+    hasConnectedDevice,
+    hasScript,
+    isDeviceSyncEnabled,
+    playbackRate,
+  ])
 
   useEffect(() => {
     if (isPlaying) {
@@ -439,12 +461,23 @@ export default function Scripts() {
     seek(currentTime, { skipCallback: true })
     saveIsLegacyPlayback(enabled)
   }
-  const playbackOption = tracks[0]?.kind === 'audio' && (
-    <LegacyPlaybackToggle
-      enabled={isLegacyPlayback}
-      onChange={handleLegacyPlaybackChange}
-      disabled={isPlaying}
+  const playbackRateSelect = (
+    <PlaybackRateSelect
+      percent={playbackRatePercent}
+      onChange={setPlaybackRatePercent}
     />
+  )
+  const playbackOption = (
+    <>
+      {playbackRateSelect}
+      {tracks[0]?.kind === 'audio' && (
+        <LegacyPlaybackToggle
+          enabled={isLegacyPlayback}
+          onChange={handleLegacyPlaybackChange}
+          disabled={isPlaying}
+        />
+      )}
+    </>
   )
 
   const fullscreenOverlayProps = {
@@ -499,6 +532,8 @@ export default function Scripts() {
             disabled={isPlaying}
             duration={duration}
           />
+
+          {playbackRateSelect}
 
           {/* Loop Toggle */}
           <div className={clsx('flex', 'justify-start', 'gap-2')}>

@@ -32,6 +32,7 @@ export const AudioGraph = ({
     isPlaying,
     seeking,
     currentTime,
+    playbackRate,
     init,
     play,
     pause,
@@ -77,6 +78,11 @@ export const AudioGraph = ({
     },
   })
   const loading = Boolean(file) && !failed && !wavesurfer
+
+  // WaveSurfer は音源ごとに作り直されるので、新しいインスタンスにも速度を適用する
+  useEffect(() => {
+    wavesurfer?.setPlaybackRate(playbackRate, true)
+  }, [wavesurfer, playbackRate])
 
   useEffect(() => {
     if (!file) return
