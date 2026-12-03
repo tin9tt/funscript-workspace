@@ -4,12 +4,22 @@ import { useRef, useEffect, useState, useMemo, useCallback } from 'react'
 import { type JobStateType } from '../_hooks/realtimeEdit/useJobState'
 import { useEdit } from '../_hooks/edit'
 import { usePlayback } from '../_hooks/playback'
+import { useSeReference } from '../_hooks/seReference'
 import {
   firstGridColumn,
   gridColumnTime,
-  peakInTimeRange,
-  type PcmAudio,
+  type AudioAnalysis,
 } from '@/lib/audio'
+import {
+  createSpectrumAnalyzer,
+  paintSpectrogramColumn,
+  paintWaveform,
+  resolveBackgroundLayers,
+  type AudioBackgroundLayers,
+  type AudioLayerVisibility,
+  type SpectrogramChannelMode,
+  type SpectrumAnalyzer,
+} from '@/lib/audioGraph'
 import { calculateSpeed, isSpeedInRange } from '@/lib/funscript'
 
 const VIEWPORT_TIME_RANGE_DEFAULT = 10
@@ -17,259 +27,24 @@ const VIEWPORT_TIME_RANGE_MIN = 2
 const VIEWPORT_TIME_RANGE_MAX = 60
 const VIEWPORT_ZOOM_FACTOR = 1.15
 const SPECTROGRAM_TIME_SLICES = 384
-const SPECTROGRAM_WINDOW_SIZE = 2048
-const SPECTROGRAM_FFT_SIZE = 4096
-const SPECTROGRAM_HOP_SIZE = 512
-const SPECTROGRAM_TOP_DB = -5
-const SPECTROGRAM_DYNAMIC_RANGE_DB = 80
-const SPECTROGRAM_BLACK_FLOOR = 0.1
-const SPECTROGRAM_MIN_FREQ_HZ = 40
 
 export type EditGraphDisplayMode = 'waveform' | 'spectrum'
-export type SpectrogramChannelMode =
-  | 'stereo-average'
-  | 'stereo-max'
-  | 'left'
-  | 'center'
-  | 'right'
+export type { AudioLayerVisibility, SpectrogramChannelMode }
 
 const clamp = (value: number, min: number, max: number) =>
   Math.max(min, Math.min(max, value))
-
-const yToFrequency = (
-  y: number,
-  height: number,
-  minHz: number,
-  maxHz: number,
-) => {
-  const ratio = 1 - y / Math.max(1, height)
-  return minHz * Math.pow(maxHz / minHz, ratio)
-}
-
-const mapIntensity = (value: number) => {
-  if (value <= SPECTROGRAM_BLACK_FLOOR) {
-    return 0
-  }
-  return (value - SPECTROGRAM_BLACK_FLOOR) / (1 - SPECTROGRAM_BLACK_FLOOR)
-}
-
-const computeFftPowerSpectrum = (
-  channel: number[] | Float32Array,
-  centerIndex: number,
-  windowSize: number,
-  fftSize: number,
-  hannWindow: Float32Array,
-  targetBins: Float32Array,
-  scratchReal: Float32Array,
-  scratchImag: Float32Array,
-  scratchWindowed: Float32Array,
-) => {
-  const halfWindow = Math.floor(windowSize / 2)
-  for (let i = 0; i < windowSize; i++) {
-    const sourceIndex = centerIndex - halfWindow + i
-    let sample = 0
-    if (sourceIndex >= 0 && sourceIndex < channel.length) {
-      sample = channel[sourceIndex]
-    }
-    scratchWindowed[i] = sample * hannWindow[i]
-  }
-
-  scratchReal.fill(0)
-  scratchReal.set(scratchWindowed)
-  scratchImag.fill(0)
-
-  // In-place radix-2 Cooley-Tukey FFT
-  let j = 0
-  for (let i = 1; i < fftSize; i++) {
-    let bit = fftSize >> 1
-    while (j & bit) {
-      j ^= bit
-      bit >>= 1
-    }
-    j ^= bit
-    if (i < j) {
-      const tempReal = scratchReal[i]
-      scratchReal[i] = scratchReal[j]
-      scratchReal[j] = tempReal
-      const tempImag = scratchImag[i]
-      scratchImag[i] = scratchImag[j]
-      scratchImag[j] = tempImag
-    }
-  }
-
-  for (let len = 2; len <= fftSize; len <<= 1) {
-    const angle = (-2 * Math.PI) / len
-    const wLenReal = Math.cos(angle)
-    const wLenImag = Math.sin(angle)
-
-    for (let i = 0; i < fftSize; i += len) {
-      let wReal = 1
-      let wImag = 0
-
-      for (let k = 0; k < len / 2; k++) {
-        const uReal = scratchReal[i + k]
-        const uImag = scratchImag[i + k]
-        const vReal =
-          scratchReal[i + k + len / 2] * wReal -
-          scratchImag[i + k + len / 2] * wImag
-        const vImag =
-          scratchReal[i + k + len / 2] * wImag +
-          scratchImag[i + k + len / 2] * wReal
-
-        scratchReal[i + k] = uReal + vReal
-        scratchImag[i + k] = uImag + vImag
-        scratchReal[i + k + len / 2] = uReal - vReal
-        scratchImag[i + k + len / 2] = uImag - vImag
-
-        const nextWReal = wReal * wLenReal - wImag * wLenImag
-        const nextWImag = wReal * wLenImag + wImag * wLenReal
-        wReal = nextWReal
-        wImag = nextWImag
-      }
-    }
-  }
-
-  const coherentGain = 0.5
-  const nyquistBin = Math.floor(fftSize / 2)
-  const baseScale = 1 / (windowSize * coherentGain)
-  for (let bin = 0; bin <= nyquistBin; bin++) {
-    let magnitude =
-      Math.hypot(scratchReal[bin], scratchImag[bin]) * baseScale * 2
-    if (bin === 0 || bin === nyquistBin) {
-      magnitude *= 0.5
-    }
-    targetBins[bin] = magnitude * magnitude
-  }
-}
-
-const computeStereoAveragePowerSpectrum = (
-  leftChannel: number[] | Float32Array,
-  rightChannel: number[] | Float32Array,
-  centerIndex: number,
-  windowSize: number,
-  fftSize: number,
-  hannWindow: Float32Array,
-  targetBins: Float32Array,
-  scratchReal: Float32Array,
-  scratchImag: Float32Array,
-  scratchWindowed: Float32Array,
-  tempLeftBins: Float32Array,
-  tempRightBins: Float32Array,
-) => {
-  computeFftPowerSpectrum(
-    leftChannel,
-    centerIndex,
-    windowSize,
-    fftSize,
-    hannWindow,
-    tempLeftBins,
-    scratchReal,
-    scratchImag,
-    scratchWindowed,
-  )
-  computeFftPowerSpectrum(
-    rightChannel,
-    centerIndex,
-    windowSize,
-    fftSize,
-    hannWindow,
-    tempRightBins,
-    scratchReal,
-    scratchImag,
-    scratchWindowed,
-  )
-
-  for (let i = 0; i < targetBins.length; i++) {
-    targetBins[i] = (tempLeftBins[i] + tempRightBins[i]) * 0.5
-  }
-}
-
-const computeStereoMaxPowerSpectrum = (
-  leftChannel: number[] | Float32Array,
-  rightChannel: number[] | Float32Array,
-  centerIndex: number,
-  windowSize: number,
-  fftSize: number,
-  hannWindow: Float32Array,
-  targetBins: Float32Array,
-  scratchReal: Float32Array,
-  scratchImag: Float32Array,
-  scratchWindowed: Float32Array,
-  tempLeftBins: Float32Array,
-  tempRightBins: Float32Array,
-) => {
-  computeFftPowerSpectrum(
-    leftChannel,
-    centerIndex,
-    windowSize,
-    fftSize,
-    hannWindow,
-    tempLeftBins,
-    scratchReal,
-    scratchImag,
-    scratchWindowed,
-  )
-  computeFftPowerSpectrum(
-    rightChannel,
-    centerIndex,
-    windowSize,
-    fftSize,
-    hannWindow,
-    tempRightBins,
-    scratchReal,
-    scratchImag,
-    scratchWindowed,
-  )
-
-  for (let i = 0; i < targetBins.length; i++) {
-    targetBins[i] = Math.max(tempLeftBins[i], tempRightBins[i])
-  }
-}
-
-// Module-level color LUT: 4096 pre-computed RGB entries for fast per-pixel lookup.
-// Replaces per-pixel string construction + canvas fillStyle assignment.
-const SPECTROGRAM_COLOR_LUT = (() => {
-  const stops = [
-    { at: 0, rgb: [0, 0, 0] },
-    { at: 0.1, rgb: [0, 0, 0] },
-    { at: 0.22, rgb: [20, 0, 50] },
-    { at: 0.4, rgb: [70, 10, 130] },
-    { at: 0.58, rgb: [190, 20, 130] },
-    { at: 0.75, rgb: [245, 80, 50] },
-    { at: 0.9, rgb: [255, 190, 40] },
-    { at: 1, rgb: [255, 255, 210] },
-  ] as const
-  const LUT_SIZE = 4096
-  const lut = new Uint8Array(LUT_SIZE * 3)
-  for (let i = 0; i < LUT_SIZE; i++) {
-    const value = i / (LUT_SIZE - 1)
-    const upperIndex = stops.findIndex((stop) => value <= stop.at)
-    let r: number, g: number, b: number
-    if (upperIndex <= 0) {
-      ;[r, g, b] = stops[0].rgb
-    } else {
-      const lower = stops[upperIndex - 1]
-      const upper = stops[upperIndex]
-      const ratio = (value - lower.at) / (upper.at - lower.at)
-      r = Math.round(lower.rgb[0] + (upper.rgb[0] - lower.rgb[0]) * ratio)
-      g = Math.round(lower.rgb[1] + (upper.rgb[1] - lower.rgb[1]) * ratio)
-      b = Math.round(lower.rgb[2] + (upper.rgb[2] - lower.rgb[2]) * ratio)
-    }
-    lut[i * 3] = r!
-    lut[i * 3 + 1] = g!
-    lut[i * 3 + 2] = b!
-  }
-  return lut
-})()
 
 export const FunscriptGraph = ({
   currentJobStateType,
   displayMode,
   spectrogramChannelMode,
+  audioLayerVisibility,
 }: {
   currentJobStateType: JobStateType
   displayMode: EditGraphDisplayMode
   spectrogramChannelMode: SpectrogramChannelMode
+  /** 参照音源の差分解析が完了しているときの通常音声・SE の表示設定 */
+  audioLayerVisibility: AudioLayerVisibility
 }) => {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const waveformCanvasRef = useRef<HTMLCanvasElement>(null)
@@ -285,8 +60,19 @@ export const FunscriptGraph = ({
   })
 
   const { audioAnalysis } = usePlayback()
+  const { seAnalysis } = useSeReference()
+  const { normal: showNormal, se: showSe } = audioLayerVisibility
+  // 描画する音声レイヤー。音源・表示設定が変わるたびに別オブジェクトになり、描画キャッシュを無効化する
+  const backgroundLayers = useMemo(
+    () =>
+      resolveBackgroundLayers(audioAnalysis, seAnalysis, {
+        normal: showNormal,
+        se: showSe,
+      }),
+    [audioAnalysis, seAnalysis, showNormal, showSe],
+  )
   const lastSpectrogramStateRef = useRef<{
-    pcm: PcmAudio
+    layers: AudioBackgroundLayers
     firstColumn: number
     width: number
     height: number
@@ -296,19 +82,12 @@ export const FunscriptGraph = ({
     viewportTimeRange: number
   } | null>(null)
   const spectrogramShiftBufferRef = useRef<HTMLCanvasElement | null>(null)
-  // Scratch buffers for FFT computation — allocated once per sample-rate, reused across renders.
+  // FFT の作業領域と行ごとのパワー — サンプルレートごとに 1 度だけ確保し、描画をまたいで再利用する
   const spectrogramScratchRef = useRef<{
-    sampleRate: number
-    hannWindow: Float32Array
-    rowBinStart: Uint16Array
-    rowBinEnd: Uint16Array
-    scratchWindowed: Float32Array
-    scratchReal: Float32Array
-    scratchImag: Float32Array
-    fftPowers: Float32Array
-    leftFftPowers: Float32Array
-    rightFftPowers: Float32Array
-    rowAggregatedPowers: Float32Array
+    analyzer: SpectrumAnalyzer
+    mainPowers: Float32Array
+    normalPowers: Float32Array
+    sePowers: Float32Array
   } | null>(null)
   // Reused ImageData buffer for spectrogram column rendering (one putImageData per column).
   const columnImageDataRef = useRef<ImageData | null>(null)
@@ -469,20 +248,21 @@ export const FunscriptGraph = ({
     }
   }, [])
 
-  // 解析データがない間は前のファイルの背景を残さない
+  // 描く音声がない間（解析前・全レイヤー非表示）は前の背景を残さない
   useEffect(() => {
-    if (audioAnalysis) return
+    if (backgroundLayers.kind !== 'none') return
+    lastSpectrogramStateRef.current = null
     const canvas = waveformCanvasRef.current
     canvas?.getContext('2d')?.clearRect(0, 0, canvas.width, canvas.height)
-  }, [audioAnalysis])
+  }, [backgroundLayers])
 
   // 波形背景を描画 — ImageData で一括書き込みし Canvas API 呼び出しを最小化
   useEffect(() => {
-    if (displayMode !== 'waveform') return
+    if (displayMode !== 'waveform' || backgroundLayers.kind === 'none') return
 
     const canvas = waveformCanvasRef.current
     const container = containerRef.current
-    if (!canvas || !container || !audioAnalysis) return
+    if (!canvas || !container) return
 
     const ctx = canvas.getContext('2d')
     if (!ctx) return
@@ -494,15 +274,7 @@ export const FunscriptGraph = ({
       canvas.width = containerWidth
       canvas.height = 256
     }
-
-    const startTimeSec = currentTimeSec - viewportTimeRange
-    const viewDuration = viewportTimeRange * 2
     const { width, height } = canvas
-
-    const { peaks } = audioAnalysis
-    const topHalfHeight = height / 2
-    const bottomHalfHeight = height / 2
-    const bottomY = height / 2
 
     // Reuse ImageData buffer to avoid per-frame allocation
     if (
@@ -515,56 +287,15 @@ export const FunscriptGraph = ({
     const imageData = waveformImageDataRef.current
     // Clear to transparent (all zeros = rgba(0,0,0,0)); white bg shows through from CSS.
     imageData.data.fill(0)
-    const data = imageData.data
 
-    for (let i = 0; i < width; i++) {
-      const pixelTimeSec = startTimeSec + (i / width) * viewDuration
-      const nextPixelTimeSec = startTimeSec + ((i + 1) / width) * viewDuration
-      const topValue = peakInTimeRange(
-        peaks,
-        peaks.left,
-        pixelTimeSec,
-        nextPixelTimeSec,
-      )
-      const bottomValue = peakInTimeRange(
-        peaks,
-        peaks.right,
-        pixelTimeSec,
-        nextPixelTimeSec,
-      )
-      if (topValue === null || bottomValue === null) continue
-
-      const isPlayed = pixelTimeSec <= currentTimeSec
-      // rgba(59, 130, 246, 0.5) for played, rgba(148, 163, 184, 0.5) for unplayed
-      const r = isPlayed ? 59 : 148
-      const g = isPlayed ? 130 : 163
-      const b = isPlayed ? 246 : 184
-      const a = 128 // 0.5 opacity
-
-      const topBarHeight = Math.floor(topValue * topHalfHeight)
-      const topStart = Math.floor(topHalfHeight - topBarHeight)
-
-      const bottomBarHeight = Math.floor(bottomValue * bottomHalfHeight)
-      const bottomEnd = Math.floor(bottomY + bottomBarHeight)
-
-      for (let y = topStart; y < Math.floor(topHalfHeight); y++) {
-        const idx = (y * width + i) * 4
-        data[idx] = r
-        data[idx + 1] = g
-        data[idx + 2] = b
-        data[idx + 3] = a
-      }
-      for (let y = Math.floor(bottomY); y < bottomEnd; y++) {
-        const idx = (y * width + i) * 4
-        data[idx] = r
-        data[idx + 1] = g
-        data[idx + 2] = b
-        data[idx + 3] = a
-      }
-    }
+    paintWaveform(imageData.data, width, height, backgroundLayers, {
+      startTimeSec: currentTimeSec - viewportTimeRange,
+      viewDuration: viewportTimeRange * 2,
+      currentTimeSec,
+    })
 
     ctx.putImageData(imageData, 0, 0)
-  }, [audioAnalysis, displayMode, edit.currentTime, viewportTimeRange])
+  }, [backgroundLayers, displayMode, edit.currentTime, viewportTimeRange])
 
   // スペクトラム背景を描画 — バッファ再利用・ImageData 一括書き込みで高速化
   // spectrogramViewportTimeRange を使用し、ズーム操作中は旧スケールを維持（デバウンス後に更新）
@@ -574,7 +305,8 @@ export const FunscriptGraph = ({
       lastSpectrogramStateRef.current = null
       return
     }
-    if (!audioAnalysis) return
+    if (backgroundLayers.kind === 'none') return
+    const layers = backgroundLayers
 
     const canvas = waveformCanvasRef.current
     const container = containerRef.current
@@ -595,11 +327,11 @@ export const FunscriptGraph = ({
     }
 
     const viewDuration = spectrogramViewportTimeRange * 2
-    const { pcm } = audioAnalysis
-    const leftChannel = pcm.left
-    const rightChannel = pcm.right
-    const sampleRate = pcm.sampleRate
-    const audioDurationSec = pcm.duration
+    // 通常音声・SE はメイン音源と同じ時間軸・サンプルレートを持つ
+    const mainPcm =
+      layers.kind === 'main' ? layers.main.pcm : (layers.normal ?? layers.se)!.pcm
+    const sampleRate = mainPcm.sampleRate
+    const audioDurationSec = mainPcm.duration
 
     const preferredColumnCount = Math.min(SPECTROGRAM_TIME_SLICES, width)
     const columnPixelWidth = Math.max(
@@ -611,58 +343,22 @@ export const FunscriptGraph = ({
     const secondsPerColumn = (viewDuration * columnPixelWidth) / width
     const firstColumn = firstGridColumn(startTimeSec, secondsPerColumn)
     const rowCount = height
-    const nyquistBin = Math.floor(SPECTROGRAM_FFT_SIZE / 2)
 
     // Initialize scratch buffers once per sample rate; reuse across renders to avoid GC pressure.
     if (
       !spectrogramScratchRef.current ||
-      spectrogramScratchRef.current.sampleRate !== sampleRate
+      spectrogramScratchRef.current.analyzer.sampleRate !== sampleRate ||
+      spectrogramScratchRef.current.analyzer.rowCount !== rowCount
     ) {
-      const hannWindow = new Float32Array(SPECTROGRAM_WINDOW_SIZE)
-      for (let i = 0; i < SPECTROGRAM_WINDOW_SIZE; i++) {
-        hannWindow[i] =
-          0.5 *
-          (1 - Math.cos((2 * Math.PI * i) / (SPECTROGRAM_WINDOW_SIZE - 1)))
-      }
-      const nyquistHz = sampleRate / 2
-      const minFreqHz = SPECTROGRAM_MIN_FREQ_HZ
-      const maxFreqHz = Math.min(16000, nyquistHz)
-      const rowBinStart = new Uint16Array(rowCount)
-      const rowBinEnd = new Uint16Array(rowCount)
-      for (let row = 0; row < rowCount; row++) {
-        const freqTop = yToFrequency(row, rowCount, minFreqHz, maxFreqHz)
-        const freqBottom = yToFrequency(row + 1, rowCount, minFreqHz, maxFreqHz)
-        const start = Math.floor((freqBottom * SPECTROGRAM_FFT_SIZE) / sampleRate)
-        const end = Math.ceil((freqTop * SPECTROGRAM_FFT_SIZE) / sampleRate)
-        rowBinStart[row] = clamp(start, 0, nyquistBin)
-        rowBinEnd[row] = clamp(end, 0, nyquistBin)
-      }
       spectrogramScratchRef.current = {
-        sampleRate,
-        hannWindow,
-        rowBinStart,
-        rowBinEnd,
-        scratchWindowed: new Float32Array(SPECTROGRAM_WINDOW_SIZE),
-        scratchReal: new Float32Array(SPECTROGRAM_FFT_SIZE),
-        scratchImag: new Float32Array(SPECTROGRAM_FFT_SIZE),
-        fftPowers: new Float32Array(nyquistBin + 1),
-        leftFftPowers: new Float32Array(nyquistBin + 1),
-        rightFftPowers: new Float32Array(nyquistBin + 1),
-        rowAggregatedPowers: new Float32Array(rowCount),
+        analyzer: createSpectrumAnalyzer(sampleRate, rowCount),
+        mainPowers: new Float32Array(rowCount),
+        normalPowers: new Float32Array(rowCount),
+        sePowers: new Float32Array(rowCount),
       }
     }
-    const {
-      hannWindow,
-      rowBinStart,
-      rowBinEnd,
-      scratchWindowed,
-      scratchReal,
-      scratchImag,
-      fftPowers,
-      leftFftPowers,
-      rightFftPowers,
-      rowAggregatedPowers,
-    } = spectrogramScratchRef.current
+    const { analyzer, mainPowers, normalPowers, sePowers } =
+      spectrogramScratchRef.current
 
     // Reuse per-column ImageData buffer; one putImageData call per column replaces 256 fillRect calls.
     if (
@@ -673,11 +369,6 @@ export const FunscriptGraph = ({
       columnImageDataRef.current = new ImageData(columnPixelWidth, height)
     }
     const columnImageData = columnImageDataRef.current
-
-    const floorDb = SPECTROGRAM_TOP_DB - SPECTROGRAM_DYNAMIC_RANGE_DB
-    const maxFrameIndex = Math.ceil(
-      (audioDurationSec * sampleRate) / SPECTROGRAM_HOP_SIZE,
-    )
 
     const drawSpectrogramColumn = (column: number) => {
       const timeSec = gridColumnTime(firstColumn + column, secondsPerColumn)
@@ -693,131 +384,38 @@ export const FunscriptGraph = ({
         return
       }
 
-      rowAggregatedPowers.fill(0)
-
-      const frameStart = clamp(
-        Math.floor((timeSec * sampleRate) / SPECTROGRAM_HOP_SIZE),
-        0,
-        maxFrameIndex,
-      )
-      const frameEnd = clamp(
-        Math.floor((nextTimeSec * sampleRate) / SPECTROGRAM_HOP_SIZE),
-        0,
-        maxFrameIndex,
-      )
-
-      for (
-        let frame = frameStart;
-        frame <= Math.max(frameStart, frameEnd);
-        frame++
-      ) {
-        const centerIndex = frame * SPECTROGRAM_HOP_SIZE
-        if (spectrogramChannelMode === 'stereo-average') {
-          computeStereoAveragePowerSpectrum(
-            leftChannel,
-            rightChannel,
-            centerIndex,
-            SPECTROGRAM_WINDOW_SIZE,
-            SPECTROGRAM_FFT_SIZE,
-            hannWindow,
-            fftPowers,
-            scratchReal,
-            scratchImag,
-            scratchWindowed,
-            leftFftPowers,
-            rightFftPowers,
-          )
-        } else if (spectrogramChannelMode === 'stereo-max') {
-          computeStereoMaxPowerSpectrum(
-            leftChannel,
-            rightChannel,
-            centerIndex,
-            SPECTROGRAM_WINDOW_SIZE,
-            SPECTROGRAM_FFT_SIZE,
-            hannWindow,
-            fftPowers,
-            scratchReal,
-            scratchImag,
-            scratchWindowed,
-            leftFftPowers,
-            rightFftPowers,
-          )
-        } else if (spectrogramChannelMode === 'left') {
-          computeFftPowerSpectrum(
-            leftChannel,
-            centerIndex,
-            SPECTROGRAM_WINDOW_SIZE,
-            SPECTROGRAM_FFT_SIZE,
-            hannWindow,
-            fftPowers,
-            scratchReal,
-            scratchImag,
-            scratchWindowed,
-          )
-        } else if (spectrogramChannelMode === 'right') {
-          computeFftPowerSpectrum(
-            rightChannel,
-            centerIndex,
-            SPECTROGRAM_WINDOW_SIZE,
-            SPECTROGRAM_FFT_SIZE,
-            hannWindow,
-            fftPowers,
-            scratchReal,
-            scratchImag,
-            scratchWindowed,
-          )
-        } else {
-          computeFftPowerSpectrum(
-            pcm.center,
-            centerIndex,
-            SPECTROGRAM_WINDOW_SIZE,
-            SPECTROGRAM_FFT_SIZE,
-            hannWindow,
-            fftPowers,
-            scratchReal,
-            scratchImag,
-            scratchWindowed,
-          )
-        }
-
-        for (let row = 0; row < rowCount; row++) {
-          const startBin = rowBinStart[row]
-          const endBin = rowBinEnd[row]
-          let sum = 0
-          let count = 0
-          for (let bin = startBin; bin <= endBin; bin++) {
-            sum += fftPowers[bin]
-            count++
-          }
-          const avgPower = sum / Math.max(1, count)
-          if (avgPower > rowAggregatedPowers[row]) {
-            rowAggregatedPowers[row] = avgPower
-          }
-        }
-      }
-
-      // Write pixels via ImageData: 1 putImageData call vs. 256 fillStyle+fillRect calls.
-      const imgData = columnImageData.data
-      for (let row = 0; row < rowCount; row++) {
-        const pixelDb =
-          10 * Math.log10(Math.max(rowAggregatedPowers[row], 1e-20))
-        const normalized = clamp(
-          (pixelDb - floorDb) / SPECTROGRAM_DYNAMIC_RANGE_DB,
-          0,
-          1,
+      // 非表示のレイヤーは FFT しない。通常音声と SE は同じ列・行グリッドの 1 回の FFT で計算する
+      const rowPowers = (
+        primary: AudioAnalysis,
+        secondary: AudioAnalysis | null,
+        primaryOut: Float32Array,
+        secondaryOut: Float32Array,
+      ) => {
+        analyzer.columnRowPowers(
+          primary.pcm,
+          secondary?.pcm ?? null,
+          spectrogramChannelMode,
+          timeSec,
+          nextTimeSec,
+          primaryOut,
+          secondary ? secondaryOut : null,
         )
-        const lutIdx = Math.min(4095, Math.floor(mapIntensity(normalized) * 4095)) * 3
-        const r = SPECTROGRAM_COLOR_LUT[lutIdx]
-        const g = SPECTROGRAM_COLOR_LUT[lutIdx + 1]
-        const b = SPECTROGRAM_COLOR_LUT[lutIdx + 2]
-        const rowBase = row * columnPixelWidth * 4
-        for (let px = 0; px < columnPixelWidth; px++) {
-          const dataIdx = rowBase + px * 4
-          imgData[dataIdx] = r
-          imgData[dataIdx + 1] = g
-          imgData[dataIdx + 2] = b
-          imgData[dataIdx + 3] = 255
-        }
+      }
+      if (layers.kind === 'main') {
+        rowPowers(layers.main, null, mainPowers, sePowers)
+        paintSpectrogramColumn(columnImageData.data, columnPixelWidth, rowCount, {
+          kind: 'main',
+          main: mainPowers,
+        })
+      } else {
+        const { normal, se } = layers
+        if (normal) rowPowers(normal, se, normalPowers, sePowers)
+        else if (se) rowPowers(se, null, sePowers, normalPowers)
+        paintSpectrogramColumn(columnImageData.data, columnPixelWidth, rowCount, {
+          kind: 'separated',
+          normal: normal ? normalPowers : null,
+          se: se ? sePowers : null,
+        })
       }
       ctx.putImageData(columnImageData, x, 0)
     }
@@ -825,7 +423,7 @@ export const FunscriptGraph = ({
     const lastState = lastSpectrogramStateRef.current
     const canScrollReuse =
       lastState &&
-      lastState.pcm === pcm &&
+      lastState.layers === layers &&
       lastState.width === width &&
       lastState.height === height &&
       lastState.columnCount === columnCount &&
@@ -903,7 +501,7 @@ export const FunscriptGraph = ({
     }
 
     lastSpectrogramStateRef.current = {
-      pcm,
+      layers,
       firstColumn,
       width,
       height,
@@ -913,7 +511,7 @@ export const FunscriptGraph = ({
       viewportTimeRange: spectrogramViewportTimeRange,
     }
   }, [
-    audioAnalysis,
+    backgroundLayers,
     displayMode,
     edit.currentTime,
     spectrogramChannelMode,
@@ -952,11 +550,12 @@ export const FunscriptGraph = ({
     }
     const posToY = (pos: number) => canvas.height - (pos / 100) * canvas.height
 
-    // グリッド線を描画
-    ctx.strokeStyle =
-      displayMode === 'spectrum'
-        ? 'rgba(255, 255, 255, 0.15)'
-        : 'rgba(243, 244, 246, 1)'
+    // グリッド線を描画（スペクトログラムの黒背景の上では白、それ以外は薄いグレー）
+    const isDarkBackground =
+      displayMode === 'spectrum' && backgroundLayers.kind !== 'none'
+    ctx.strokeStyle = isDarkBackground
+      ? 'rgba(255, 255, 255, 0.15)'
+      : 'rgba(243, 244, 246, 1)'
     ctx.lineWidth = 1
 
     // 縦方向のグリッド線（1秒ごと）
@@ -978,7 +577,7 @@ export const FunscriptGraph = ({
     }
 
     // 横方向のグリッド線（スペクトログラム表示時は密度を下げる）
-    const horizontalGridStep = displayMode === 'spectrum' ? 2 : 1
+    const horizontalGridStep = isDarkBackground ? 2 : 1
     for (let i = 0; i <= 10; i += horizontalGridStep) {
       const y = (canvas.height / 10) * i
       ctx.beginPath()
@@ -1179,6 +778,8 @@ export const FunscriptGraph = ({
     currentJobStateType,
     edit.currentTime,
     viewportTimeRange,
+    displayMode,
+    backgroundLayers.kind,
   ])
 
   return (

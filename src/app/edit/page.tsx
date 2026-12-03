@@ -5,9 +5,13 @@ import { usePlayback } from './_hooks/playback'
 import { FileSelector } from './_components/FileSelector'
 import {
   FunscriptGraph,
+  type AudioLayerVisibility,
   type EditGraphDisplayMode,
   type SpectrogramChannelMode,
 } from './_components/FunscriptGraph'
+import { ReferenceAudioSelector } from './_components/ReferenceAudioSelector'
+import { AudioLayerToggles } from './_components/AudioLayerToggles'
+import { useSeReference } from './_hooks/seReference'
 import { useRealtimeEdit } from './_hooks/realtimeEdit/useRealtimeEdit'
 import { useLocalStoragePersistence } from './_hooks/localStoragePersistence/useLocalStoragePersistence'
 import { ToggleSwitch } from '../_components/common'
@@ -20,6 +24,9 @@ export default function EditPage() {
     useState<EditGraphDisplayMode>('waveform')
   const [spectrogramChannelMode, setSpectrogramChannelMode] =
     useState<SpectrogramChannelMode>('stereo-average')
+  const [audioLayerVisibility, setAudioLayerVisibility] =
+    useState<AudioLayerVisibility>({ normal: true, se: true })
+  const { seAnalysis } = useSeReference()
 
   const { type: currentJobType } = useRealtimeEdit({
     isPlaying,
@@ -33,6 +40,7 @@ export default function EditPage() {
     <div className="container mx-auto p-6 space-y-6">
       {/* ファイル選択 */}
       <FileSelector />
+      <ReferenceAudioSelector />
 
       {/* メディアプレイヤー */}
       <MediaPlayer />
@@ -42,6 +50,12 @@ export default function EditPage() {
         <div className="flex items-center justify-between">
           <h2 className="text-xl font-semibold">編集グラフ</h2>
           <div className="flex items-center gap-4 text-sm text-gray-600">
+            {seAnalysis && (
+              <AudioLayerToggles
+                value={audioLayerVisibility}
+                onChange={setAudioLayerVisibility}
+              />
+            )}
             <div className="flex items-center gap-2">
               <span>波形</span>
               <ToggleSwitch
@@ -78,6 +92,7 @@ export default function EditPage() {
           currentJobStateType={currentJobType}
           displayMode={graphDisplayMode}
           spectrogramChannelMode={spectrogramChannelMode}
+          audioLayerVisibility={audioLayerVisibility}
         />
 
         {/* 操作ガイド */}
