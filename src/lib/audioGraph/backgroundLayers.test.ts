@@ -14,7 +14,14 @@ const main = analysisOf(0.8)
 const seAnalysis: SeAnalysis = {
   normal: analysisOf(0.7),
   se: analysisOf(0.1),
-  comparableDuration: 1,
+  comparableRanges: [],
+  alignment: {
+    sampleRate: 8000,
+    status: 'complete',
+    driftDetected: false,
+    segments: [],
+  },
+  timings: {},
 }
 
 describe('resolveBackgroundLayers', () => {
@@ -34,17 +41,17 @@ describe('resolveBackgroundLayers', () => {
   ] as const)(
     'selects layers for normal=%s se=%s on the main amplitude scale',
     (normal, se, expectedNormal, expectedSe) => {
-      expect(
-        resolveBackgroundLayers(main, seAnalysis, { normal, se }),
-      ).toEqual({
-        kind: 'separated',
-        normal: expectedNormal && seAnalysis.normal,
-        se: expectedSe && seAnalysis.se,
-        amplitudeScale: {
-          left: main.peaks.left.max,
-          right: main.peaks.right.max,
+      expect(resolveBackgroundLayers(main, seAnalysis, { normal, se })).toEqual(
+        {
+          kind: 'separated',
+          normal: expectedNormal && seAnalysis.normal,
+          se: expectedSe && seAnalysis.se,
+          amplitudeScale: {
+            left: main.peaks.left.max,
+            right: main.peaks.right.max,
+          },
         },
-      })
+      )
     },
   )
 

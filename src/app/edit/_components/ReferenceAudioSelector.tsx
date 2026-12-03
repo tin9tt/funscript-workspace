@@ -4,6 +4,7 @@ import { useCallback } from 'react'
 import { clsx } from 'clsx'
 import { usePlayback } from '../_hooks/playback'
 import { useSeReference, type SeReferenceStatus } from '../_hooks/seReference'
+import { AudioAlignmentDetails } from './AudioAlignmentDetails'
 
 const ACCEPT = 'audio/*,video/*'
 
@@ -16,11 +17,21 @@ const statusText = (
 ) => {
   switch (status.kind) {
     case 'decoding':
-      return isMainAnalyzed ? '読み込み中…' : 'メイン音源の解析待ち…'
+      return isMainAnalyzed ? '音源読み込み中…' : 'メイン音源の解析待ち…'
+    case 'aligning':
+      return `音源の時間差を解析中…${status.progress?.total ? ` (${status.progress.completed}/${status.progress.total}${status.progress.stage === 'boundaries' ? '区間' : '窓'})` : ''}`
     case 'analyzing':
-      return '差分解析中…'
+      return 'SE 差分を解析中…'
     case 'ready':
-      return '差分解析完了'
+      if (status.analysis.alignment.status === 'failed')
+        return '△ 音源の時間差を特定できませんでした。SE 差分を表示できません。メイン音源の再生・編集は継続できます。'
+      if (status.analysis.alignment.status === 'partial')
+        return '△ 一部の区間で時間差を確定できませんでした。同期できた区間のみ SE 差分を表示しています。'
+      return status.analysis.alignment.segments.every(
+        (s) => s.offsetFrames === 0,
+      )
+        ? '✓ 時間軸一致 · 差分解析完了'
+        : `✓ 時間差補正完了 · ${status.analysis.alignment.segments.length}区間`
     case 'failed':
       return `解析失敗: ${status.message}`
   }
@@ -83,6 +94,7 @@ export const ReferenceAudioSelector = () => {
             <p className="text-xs text-gray-600">SE なし音源</p>
             <p className="font-medium truncate">{status.file.name}</p>
             <p
+              role="status"
               className={clsx(
                 'text-xs',
                 status.kind === 'failed' ? 'text-error' : 'text-gray-600',
@@ -90,6 +102,9 @@ export const ReferenceAudioSelector = () => {
             >
               {statusText(status, isMainAnalyzed)}
             </p>
+            {status.kind === 'ready' && (
+              <AudioAlignmentDetails analysis={status.analysis} />
+            )}
           </div>
           <label className="px-3 py-1 bg-primary-variant text-primary-content rounded cursor-pointer hover:bg-primary-variant/80">
             変更

@@ -9,6 +9,7 @@ const analysis = {} as SeAnalysis
 
 const withMain: SeReferenceState = {
   mainFile: main,
+  requestId: 0,
   status: { kind: 'none' },
 }
 
@@ -16,13 +17,39 @@ const selected = (file: File) =>
   seReferenceReducer(withMain, { kind: 'select', payload: { file } })
 
 describe('seReferenceReducer', () => {
+  it('ignores an old request even when the exact same File is selected again', () => {
+    const file = fileOf('same.mp3')
+    const old = selected(file)
+    const current = seReferenceReducer(old, {
+      kind: 'select',
+      payload: { file },
+    })
+    expect(current.requestId).toBe(old.requestId + 1)
+    expect(
+      seReferenceReducer(current, {
+        kind: 'analyzed',
+        payload: { mainFile: main, file, requestId: old.requestId, analysis },
+      }),
+    ).toBe(current)
+    expect(
+      seReferenceReducer(current, {
+        kind: 'progress',
+        payload: {
+          mainFile: main,
+          file,
+          requestId: old.requestId,
+          progress: { stage: 'fine', completed: 1, total: 5 },
+        },
+      }),
+    ).toBe(current)
+  })
   it('goes through decoding and analysis to ready', () => {
     const reference = fileOf('no_se.mp3')
-    const target = { mainFile: main, file: reference }
+    const target = { mainFile: main, requestId: 1, file: reference }
     let state = selected(reference)
     expect(state.status.kind).toBe('decoding')
     state = seReferenceReducer(state, { kind: 'decoded', payload: target })
-    expect(state.status.kind).toBe('analyzing')
+    expect(state.status.kind).toBe('aligning')
     state = seReferenceReducer(state, {
       kind: 'analyzed',
       payload: { ...target, analysis },
@@ -38,7 +65,10 @@ describe('seReferenceReducer', () => {
         kind: 'select',
         payload: { file: current },
       }),
-      { kind: 'analyzed', payload: { mainFile: main, file: stale, analysis } },
+      {
+        kind: 'analyzed',
+        payload: { mainFile: main, requestId: 1, file: stale, analysis },
+      },
     )
     expect(state.status).toEqual({ kind: 'decoding', file: current })
   })
@@ -49,7 +79,12 @@ describe('seReferenceReducer', () => {
       seReferenceReducer(selected(reference), { kind: 'clear' }),
       {
         kind: 'failed',
-        payload: { mainFile: main, file: reference, message: 'x' },
+        payload: {
+          mainFile: main,
+          requestId: 1,
+          file: reference,
+          message: 'x',
+        },
       },
     )
     expect(state.status.kind).toBe('none')
@@ -62,11 +97,15 @@ describe('seReferenceReducer', () => {
       kind: 'main-changed',
       payload: { mainFile: nextMain },
     })
-    expect(state).toEqual({ mainFile: nextMain, status: { kind: 'none' } })
+    expect(state).toEqual({
+      mainFile: nextMain,
+      requestId: 2,
+      status: { kind: 'none' },
+    })
 
     state = seReferenceReducer(state, {
       kind: 'analyzed',
-      payload: { mainFile: main, file: reference, analysis },
+      payload: { mainFile: main, requestId: 1, file: reference, analysis },
     })
     expect(state.status.kind).toBe('none')
   })
@@ -75,6 +114,7 @@ describe('seReferenceReducer', () => {
     const reference = fileOf('no_se.mp3')
     const ready: SeReferenceState = {
       mainFile: main,
+      requestId: 1,
       status: { kind: 'ready', file: reference, analysis },
     }
     expect(

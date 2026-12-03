@@ -400,6 +400,7 @@ export const FunscriptGraph = ({
           nextTimeSec,
           primaryOut,
           secondary ? secondaryOut : null,
+          { primary: primary.validRanges, secondary: secondary?.validRanges },
         )
       }
       if (layers.kind === 'main') {

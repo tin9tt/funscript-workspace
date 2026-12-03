@@ -1,9 +1,30 @@
+import { resamplePcm } from './resamplePcm'
 import { runChunkedTask } from './chunkedTask'
 import { createPcmAudio, type PcmAudio } from './pcm'
 import { extractSeDifference as extractSeDifferenceTask } from './seDifference'
 
-const extractSeDifference = (main: PcmAudio, reference: PcmAudio) =>
-  runChunkedTask(extractSeDifferenceTask(main, reference))
+const extractSeDifference = async (main: PcmAudio, reference: PcmAudio) => {
+  const resampled = await runChunkedTask(
+    resamplePcm(reference, main.sampleRate),
+  )
+  return runChunkedTask(
+    extractSeDifferenceTask(main, resampled, {
+      sampleRate: main.sampleRate,
+      status: 'complete',
+      driftDetected: false,
+      segments: [
+        {
+          mainStartFrame: 0,
+          mainEndFrame: main.frameCount,
+          offsetFrames: 0,
+          confidence: 1,
+          measurementCount: 2,
+          spreadFrames: 0,
+        },
+      ],
+    }),
+  )
+}
 
 const SAMPLE_RATE = 8000
 
@@ -24,12 +45,15 @@ const se = (frames: number, start: number, length: number, gain: number) => {
   const channel = new Float32Array(frames)
   for (let i = 0; i < length; i++) {
     channel[start + i] =
-      gain * Math.exp(-i / 200) * Math.sin((2 * Math.PI * 2500 * i) / SAMPLE_RATE)
+      gain *
+      Math.exp(-i / 200) *
+      Math.sin((2 * Math.PI * 2500 * i) / SAMPLE_RATE)
   }
   return channel
 }
 
-const add = (a: Float32Array, b: Float32Array) => a.map((value, i) => value + b[i])
+const add = (a: Float32Array, b: Float32Array) =>
+  a.map((value, i) => value + b[i])
 
 const maxAbsDiff = (a: Float32Array, b: Float32Array) => {
   let max = 0
@@ -103,18 +127,25 @@ describe('extractSeDifference', () => {
     expect(se.frameCount).toBe(main.frameCount)
     expect(normal.duration).toBe(main.duration)
     // 同じ時刻の値を引いているので、線形補間の誤差しか残らない
-    expect(maxAbsDiff(se.left.subarray(0, se.frameCount - 2), new Float32Array(se.frameCount - 2))).toBeLessThan(1e-3)
+    expect(
+      maxAbsDiff(
+        se.left.subarray(0, se.frameCount - 2),
+        new Float32Array(se.frameCount - 2),
+      ),
+    ).toBeLessThan(1e-3)
   })
 
   it('does not treat audio beyond a shorter reference as SE', async () => {
     const left = music(SAMPLE_RATE * 2)
     const main = createPcmAudio([left], SAMPLE_RATE)
-    const { se, normal, comparableFrameCount } = await extractSeDifference(
+    const { se, normal, comparableRanges } = await extractSeDifference(
       main,
       createPcmAudio([left.slice(0, SAMPLE_RATE)], SAMPLE_RATE),
     )
 
-    expect(comparableFrameCount).toBe(SAMPLE_RATE)
+    expect(comparableRanges).toEqual([
+      { mainStartFrame: 0, mainEndFrame: SAMPLE_RATE },
+    ])
     expect(se.frameCount).toBe(main.frameCount)
     expect(se.left.every((value) => value === 0)).toBe(true)
     // 比較不能区間の通常音声はメイン音源
@@ -164,7 +195,13 @@ describe('extractSeDifference', () => {
     )
     expect(maxAbsDiff(monoStereo.se.left, seMono)).toBeLessThan(1e-6)
     expect(
-      maxAbsDiff(monoStereo.se.right, add(add(normalLeft, seMono), normalRight.map((v) => -v))),
+      maxAbsDiff(
+        monoStereo.se.right,
+        add(
+          add(normalLeft, seMono),
+          normalRight.map((v) => -v),
+        ),
+      ),
     ).toBeLessThan(1e-6)
   })
 })

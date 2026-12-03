@@ -11,6 +11,7 @@ import {
 
 const initialState: SeReferenceState = {
   mainFile: null,
+  requestId: 0,
   status: { kind: 'none' },
 }
 
@@ -32,18 +33,18 @@ export const SeReferenceProvider = ({
   const [state, dispatch] = useReducer(seReferenceReducer, initialState)
   const { file: mainFile, audioAnalysis } = usePlayback()
   const mainPcm = audioAnalysis?.pcm ?? null
-  const referenceFile =
-    state.status.kind === 'none' ? null : state.status.file
+  const referenceFile = state.status.kind === 'none' ? null : state.status.file
+  const requestId = state.requestId
 
   useEffect(() => {
     dispatch({ kind: 'main-changed', payload: { mainFile } })
   }, [mainFile])
 
   useEffect(() => {
-    if (!referenceFile || !mainPcm) return
+    if (!referenceFile || !mainPcm || state.mainFile !== mainFile) return
 
     const controller = new AbortController()
-    const target = { mainFile, file: referenceFile }
+    const target = { mainFile, file: referenceFile, requestId }
     const analyze = async () => {
       try {
         // メイン音源と同じレートでデコードし、ブラウザのリサンプラで揃える
@@ -57,7 +58,12 @@ export const SeReferenceProvider = ({
           mainPcm,
           reference,
           controller.signal,
+          (progress) => {
+            if (!controller.signal.aborted)
+              dispatch({ kind: 'progress', payload: { ...target, progress } })
+          },
         )
+        if (controller.signal.aborted) return
         dispatch({ kind: 'analyzed', payload: { ...target, analysis } })
       } catch (error) {
         if (controller.signal.aborted) return
@@ -77,9 +83,7 @@ export const SeReferenceProvider = ({
     void analyze()
 
     return () => controller.abort()
-    // mainFile は mainPcm と同時に変わるので依存に含めない
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [referenceFile, mainPcm])
+  }, [referenceFile, mainPcm, mainFile, requestId, state.mainFile])
 
   return (
     <SeReferenceContext.Provider value={{ state, dispatch }}>

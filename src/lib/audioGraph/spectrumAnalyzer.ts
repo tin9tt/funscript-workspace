@@ -1,4 +1,4 @@
-import type { PcmAudio } from '@/lib/audio'
+import { containsFrameRange, type FrameRange, type PcmAudio } from '@/lib/audio'
 
 const WINDOW_SIZE = 2048
 const FFT_SIZE = 4096
@@ -7,11 +7,7 @@ const MIN_FREQ_HZ = 40
 const MAX_FREQ_HZ = 16000
 
 export type SpectrogramChannelMode =
-  | 'stereo-average'
-  | 'stereo-max'
-  | 'left'
-  | 'center'
-  | 'right'
+  'stereo-average' | 'stereo-max' | 'left' | 'center' | 'right'
 
 /** 行 y（0 が上端）に対応する周波数。対数軸 */
 const rowToFrequency = (
@@ -34,7 +30,10 @@ const clamp = (value: number, min: number, max: number) =>
  * 列ごとの計算で使い回す。同じ analyzer で計算した結果は時間・周波数グリッドと
  * 強度スケールを共有するので、複数の音源（通常音声と SE）を同じ軸で比べられる。
  */
-export const createSpectrumAnalyzer = (sampleRate: number, rowCount: number) => {
+export const createSpectrumAnalyzer = (
+  sampleRate: number,
+  rowCount: number,
+) => {
   const nyquistBin = Math.floor(FFT_SIZE / 2)
   const hannWindow = new Float32Array(WINDOW_SIZE)
   for (let i = 0; i < WINDOW_SIZE; i++) {
@@ -269,6 +268,7 @@ export const createSpectrumAnalyzer = (sampleRate: number, rowCount: number) => 
       nextTimeSec: number,
       primaryOut: Float32Array,
       secondaryOut: Float32Array | null,
+      validity?: { primary?: FrameRange[]; secondary?: FrameRange[] },
     ) {
       primaryOut.fill(0)
       secondaryOut?.fill(0)
@@ -291,14 +291,22 @@ export const createSpectrumAnalyzer = (sampleRate: number, rowCount: number) => 
         frame <= Math.max(frameStart, frameEnd);
         frame++
       ) {
+        const start = frame * HOP_SIZE - WINDOW_SIZE / 2
+        const end = start + WINDOW_SIZE
+        const primaryValid =
+          !validity?.primary || containsFrameRange(validity.primary, start, end)
+        const secondaryValid =
+          !validity?.secondary ||
+          containsFrameRange(validity.secondary, start, end)
+        if (!primaryValid && (!secondary || !secondaryValid)) continue
         computeChannelModeSpectra(
           primary,
           secondary,
           channelMode,
           frame * HOP_SIZE,
         )
-        aggregateRows(binPowers[0].combined, primaryOut)
-        if (secondary && secondaryOut) {
+        if (primaryValid) aggregateRows(binPowers[0].combined, primaryOut)
+        if (secondary && secondaryOut && secondaryValid) {
           aggregateRows(binPowers[1].combined, secondaryOut)
         }
       }

@@ -52,6 +52,16 @@ const separated = (
 const isOrange = ([r, g, b]: number[]) => r > 200 && g < 160 && b < 80
 
 describe('paintWaveform', () => {
+  it('does not color a bucket or pixel spanning an incomparable region as SE', () => {
+    const se = constant(0.3)
+    se.validRanges = [{ mainStartFrame: 1100, mainEndFrame: 6000 }]
+    const data = paint(separated(null, se))
+    expect(barHeight(data, 0)).toBe(0)
+    expect(barHeight(data, 1)).toBe(0)
+    expect(barHeight(data, 2)).toBeGreaterThan(0)
+    expect(barHeight(data, 5)).toBe(0)
+    expect(barHeight(data, 6)).toBe(0)
+  })
   it('normalizes the main audio by its own maximum without a reference', () => {
     const data = paint({ kind: 'main', main: constant(0.25) })
     expect(barHeight(data, 5)).toBe(HEIGHT / 2)

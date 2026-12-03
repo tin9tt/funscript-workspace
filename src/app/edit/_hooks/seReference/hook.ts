@@ -24,7 +24,10 @@ export const useSeReference = () => {
   return {
     status,
     /** 差分解析が完了していれば通常音声と SE の解析データ */
-    seAnalysis: status.kind === 'ready' ? status.analysis : null,
+    seAnalysis:
+      status.kind === 'ready' && status.analysis.alignment.status !== 'failed'
+        ? status.analysis
+        : null,
     /** メイン音源の PCM がそろい、差分解析を始められる */
     isMainAnalyzed: audioAnalysis !== null,
     selectReference,

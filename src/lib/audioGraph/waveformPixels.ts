@@ -1,4 +1,8 @@
-import { peakInTimeRange, type AudioAnalysis } from '@/lib/audio'
+import {
+  containsFrameRange,
+  peakInTimeRange,
+  type AudioAnalysis,
+} from '@/lib/audio'
 import type { AudioBackgroundLayers } from './backgroundLayers'
 
 /**
@@ -113,13 +117,22 @@ export const paintWaveform = (
       ) => {
         if (!analysis) return null
         const { peaks } = analysis
+        // ピクセルだけでなく、実際に読む Peaks バケット全体が同一区間内か確認する。
+        if (
+          analysis.validRanges &&
+          !containsFrameRange(
+            analysis.validRanges,
+            Math.floor((startSec * peaks.sampleRate) / peaks.bucketFrames) *
+              peaks.bucketFrames,
+            (Math.floor((endSec * peaks.sampleRate) / peaks.bucketFrames) + 1) *
+              peaks.bucketFrames,
+          )
+        )
+          return null
         return peakInTimeRange(peaks, peaks[channel], startSec, endSec, 1)
       }
-      const scaled = (
-        peak: number | null,
-        scale: number,
-        threshold: number,
-      ) => (peak === null || peak < threshold ? 0 : barHeight(peak / scale))
+      const scaled = (peak: number | null, scale: number, threshold: number) =>
+        peak === null || peak < threshold ? 0 : barHeight(peak / scale)
       const { amplitudeScale } = layers
       const normalLeft = peakOf(layers.normal, 'left')
       const normalRight = peakOf(layers.normal, 'right')
